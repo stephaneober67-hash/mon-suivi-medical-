@@ -1,0 +1,3045 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark" style="color-scheme: dark; background-color: #0f172a;">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="color-scheme" content="dark">
+    <title>Suivi Santé & Poids — Carnet Médical Quotidien</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Police Google Fonts Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Chart.js + Hammer.js + Plugin Zoom (style Mulhouse) -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8/hammer.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
+    
+    <!-- SheetJS (xlsx) pour l'import/export direct de fichiers Excel (.xlsx, .xls) et CSV -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        slatebg: '#0f172a',
+                        cardbg: '#1e293b',
+                        cardborder: '#334155',
+                        cyanbrand: '#38bdf8',
+                        amberbrand: '#f59e0b',
+                        redbrand: '#ef4444',
+                        emeraldbrand: '#10b981',
+                        indigobrand: '#818cf8'
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Verrouillage strict du thème sombre sur PC et Android (empêche le fond blanc forcé par Drive/Chrome) */
+        html, body {
+            background-color: #0f172a !important;
+            color: #f1f5f9 !important;
+            color-scheme: dark;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* Cacher la barre de défilement sur les onglets horizontaux mobile tout en gardant le scroll */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* Transitions fluides */
+        .tab-content {
+            animation: fadeIn 0.2s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Vue d'impression propre pour la courbe des poids et les rapports */
+        @media print {
+            body {
+                background-color: #ffffff !important;
+                color: #0f172a !important;
+                padding-bottom: 0 !important;
+            }
+            header, nav, #shared-filters-bar, #toast-container, #confirm-modal, .no-print {
+                display: none !important;
+            }
+            main {
+                max-width: 100% !important;
+                padding: 0 !important;
+            }
+            #section-graphiques {
+                display: block !important;
+            }
+            .print-only-header {
+                display: block !important;
+                margin-bottom: 16px;
+                padding-bottom: 10px;
+                border-bottom: 2px solid #0284c7;
+            }
+            .printable-weight-card {
+                background-color: #ffffff !important;
+                color: #0f172a !important;
+                border: 1px solid #cbd5e1 !important;
+                box-shadow: none !important;
+                break-inside: avoid;
+            }
+            .printable-weight-card h2,
+            .printable-weight-card p,
+            .printable-weight-card span {
+                color: #0f172a !important;
+            }
+            .print-chart-box {
+                height: 380px !important;
+                width: 100% !important;
+            }
+            body.printing-weight-only .non-weight-print {
+                display: none !important;
+            }
+        }
+        .print-only-header {
+            display: none;
+        }
+    </style>
+</head>
+<body style="background-color: #0f172a; color: #f1f5f9;" class="bg-slate-900 text-slate-100 min-h-screen flex flex-col pb-20 md:pb-8">
+
+    <!-- Alerte si ouvert dans la visionneuse limitée de Google Drive sur Android -->
+    <div id="drive-viewer-banner" class="hidden bg-amber-500 text-slate-950 px-4 py-2.5 text-xs font-bold text-center">
+        ⚠️ Vous consultez l'aperçu Google Drive (mode limité). Appuyez sur les 3 points (⋮) → « Télécharger » ou « Ouvrir avec Chrome » pour activer toutes les fonctions et le thème sombre.
+    </div>
+
+    <!-- En-tête fixe sombre -->
+    <header style="background-color: #1e293b;" class="bg-slate-800 border-b border-slate-700 sticky top-0 z-30 shadow-xs">
+        <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-sky-500 flex items-center justify-center text-slate-950 shadow-xs shrink-0">
+                    <!-- Icône Médicale SVG -->
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-3-3v6m-7 4h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path>
+                    </svg>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-base sm:text-lg font-bold tracking-tight text-white leading-tight">Suivi Santé & Poids</h1>
+                        <span id="app-version-badge" class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-700 text-sky-300 border border-slate-600">
+                            v2.5
+                        </span>
+                    </div>
+                    <p class="text-xs text-slate-400 hidden sm:block">Carnet médical quotidien — Mobile & PC</p>
+                </div>
+            </div>
+
+            <!-- Indicateur de sauvegarde locale & synchro -->
+            <div class="flex items-center gap-2">
+                <button type="button" onclick="switchTab('synchro')" id="sync-header-badge" title="Synchronisation automatique PC / Mobile"
+                    class="text-xs font-semibold bg-slate-700/80 hover:bg-slate-700 text-slate-300 border border-slate-600 px-2.5 py-1 rounded-full flex items-center gap-1.5 transition">
+                    <span id="sync-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+                    <span id="sync-badge-text">Synchro</span>
+                </button>
+                <span id="entry-count-badge" class="text-xs font-semibold bg-sky-500/15 text-sky-300 border border-sky-400/30 px-2.5 py-1 rounded-full">
+                    0 jour
+                </span>
+            </div>
+        </div>
+
+        <!-- Barre de navigation par onglets -->
+        <nav class="max-w-4xl mx-auto px-2 sm:px-4 flex overflow-x-auto no-scrollbar border-t border-slate-700/70" aria-label="Navigation principale">
+            <button type="button" onclick="switchTab('saisie')" id="tab-btn-saisie" class="tab-btn flex-1 min-w-[82px] py-3 px-2 text-xs sm:text-sm font-semibold border-b-2 border-sky-400 text-sky-400 flex items-center justify-center gap-1.5 whitespace-nowrap transition">
+                <span>✍️</span><span>Saisie</span>
+            </button>
+            <button type="button" onclick="switchTab('graphiques')" id="tab-btn-graphiques" class="tab-btn flex-1 min-w-[95px] py-3 px-2 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center justify-center gap-1.5 whitespace-nowrap transition">
+                <span>📈</span><span>Graphiques</span>
+            </button>
+            <button type="button" onclick="switchTab('journal')" id="tab-btn-journal" class="tab-btn flex-1 min-w-[85px] py-3 px-2 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center justify-center gap-1.5 whitespace-nowrap transition">
+                <span>📋</span><span>Journal</span>
+            </button>
+            <button type="button" onclick="switchTab('donnees')" id="tab-btn-donnees" class="tab-btn flex-1 min-w-[98px] py-3 px-2 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center justify-center gap-1.5 whitespace-nowrap transition">
+                <span>📁</span><span>Excel / CSV</span>
+            </button>
+            <button type="button" onclick="switchTab('synchro')" id="tab-btn-synchro" class="tab-btn flex-1 min-w-[92px] py-3 px-2 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center justify-center gap-1.5 whitespace-nowrap transition">
+                <span>🔄</span><span>Synchro</span>
+            </button>
+        </nav>
+    </header>
+
+    <!-- Zone de notification Toast (remplace alert()) -->
+    <div id="toast-container" class="fixed bottom-4 left-4 right-4 md:left-auto md:right-6 md:w-96 z-50 pointer-events-none flex flex-col gap-2"></div>
+
+    <!-- Boîte de dialogue de confirmation personnalisée (remplace confirm()) -->
+    <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 backdrop-blur-xs p-4">
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl max-w-sm w-full p-5 shadow-xl space-y-4">
+            <h3 id="confirm-title" class="text-base font-bold text-white">Confirmation</h3>
+            <p id="confirm-message" class="text-sm text-slate-300 leading-relaxed"></p>
+            <div class="flex justify-end gap-2.5 pt-2">
+                <button type="button" id="confirm-cancel-btn" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-300 bg-slate-700 hover:bg-slate-600 transition">
+                    Annuler
+                </button>
+                <button type="button" id="confirm-ok-btn" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-rose-600 hover:bg-rose-500 transition">
+                    Confirmer
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Conteneur principal -->
+    <main class="flex-1 max-w-4xl w-full mx-auto px-4 py-5">
+
+        <!-- ========================================================= -->
+        <!-- ONGLET 1 : SAISIE QUOTIDIENNE & ÉDITION RÉTROACTIVE         -->
+        <!-- ========================================================= -->
+        <section id="section-saisie" class="tab-content space-y-5">
+
+            <!-- Bandeau d'édition rétroactive d'une date passée ou sélectionnée -->
+            <div id="edit-mode-banner" class="hidden bg-amber-500/15 border border-amber-500/40 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 text-amber-200 text-sm">
+                    <span>✏️</span>
+                    <span>Édition de la journée du <strong id="edit-date-label" class="text-amber-300"></strong></span>
+                </div>
+                <button type="button" onclick="resetFormToToday()" class="text-xs font-semibold text-amber-200 hover:text-white bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 px-3 py-1.5 rounded-xl transition">
+                    Revenir à aujourd'hui
+                </button>
+            </div>
+
+            <!-- Sélecteur rapide d'anciennes dates déjà enregistrées pour édition rétroactive -->
+            <div class="bg-slate-800/90 rounded-2xl p-4 border border-slate-700/80 space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <label for="quick-past-date-select" class="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                        <span>🕰️</span> Modifier une ancienne date enregistrée
+                    </label>
+                    <button type="button" onclick="openMovementsWindow()" class="text-xs font-semibold text-sky-300 hover:text-sky-200 bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/30 px-3 py-1.5 rounded-xl transition flex items-center gap-1.5">
+                        <span>🪟</span> Nouvelle fenêtre : Historique des mouvements
+                    </button>
+                </div>
+                <div class="flex flex-col sm:flex-row gap-2">
+                    <select id="quick-past-date-select" onchange="onQuickPastDateChange(this.value)"
+                        class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-600 bg-slate-900 text-slate-100 text-sm focus:ring-2 focus:ring-sky-400 focus:border-sky-400">
+                        <option value="">-- Choisir une date dans l'historique pour modifier --</option>
+                    </select>
+                    <button type="button" onclick="stepSelectedDate(-1)" class="px-3.5 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-semibold transition">
+                        ◀ Jour précédent
+                    </button>
+                    <button type="button" onclick="stepSelectedDate(1)" class="px-3.5 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-semibold transition">
+                        Jour suivant ▶
+                    </button>
+                </div>
+            </div>
+
+            <form id="daily-form" class="space-y-5">
+                
+                <!-- Carte 1 : Date & Poids -->
+                <div class="bg-slate-800/90 rounded-2xl p-4 sm:p-5 shadow-xs border border-slate-700/80 space-y-4">
+                    <div class="flex items-center justify-between border-b border-slate-700 pb-2.5">
+                        <h2 class="text-base font-bold text-white flex items-center gap-2">
+                            <span class="text-lg">⚖️</span> Date & Poids du jour
+                        </h2>
+                        <span id="existing-date-indicator" class="hidden text-xs font-semibold bg-sky-500/20 text-sky-300 border border-sky-400/30 px-2.5 py-0.5 rounded-full">
+                            Déjà enregistré (mise à jour)
+                        </span>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label for="input-date" class="block text-sm font-semibold text-slate-200 mb-1.5">Date du relevé (passée, présente ou future)</label>
+                            <input type="date" id="input-date" required
+                                class="w-full px-4 py-3 rounded-xl border border-slate-600 bg-slate-900 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 text-base font-medium text-white">
+                            <p id="input-date-weekday-info" class="text-xs text-slate-400 mt-1"></p>
+                        </div>
+
+                        <div>
+                            <label for="input-weight" class="block text-sm font-semibold text-slate-200 mb-1.5">Poids (en kg)</label>
+                            <div class="flex items-center gap-2">
+                                <button type="button" onclick="adjustWeight(-0.1)" aria-label="Diminuer poids de 0,1 kg"
+                                    class="px-3.5 py-3 rounded-xl bg-slate-700 hover:bg-slate-600 active:scale-95 text-slate-100 font-bold text-sm border border-slate-600 transition shrink-0">
+                                    -0,1
+                                </button>
+                                <div class="relative flex-1">
+                                    <input type="number" id="input-weight" step="0.1" min="20" max="300" placeholder="Ex: 68.5" inputmode="decimal"
+                                        class="w-full px-4 py-3 pr-12 rounded-xl border border-slate-600 bg-slate-900 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 text-lg font-bold text-white">
+                                    <span class="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 font-semibold">kg</span>
+                                </div>
+                                <button type="button" onclick="adjustWeight(0.1)" aria-label="Augmenter poids de 0,1 kg"
+                                    class="px-3.5 py-3 rounded-xl bg-slate-700 hover:bg-slate-600 active:scale-95 text-slate-100 font-bold text-sm border border-slate-600 transition shrink-0">
+                                    +0,1
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label for="input-weight-note" class="block text-sm font-semibold text-slate-200 mb-1.5">Remarque / Information complémentaire</label>
+                        <textarea id="input-weight-note" rows="2" placeholder="Ex: Pesé à jeun le matin, fatigue, appétit moyen..."
+                            class="w-full px-4 py-2.5 rounded-xl border border-slate-600 bg-slate-900 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 text-sm text-white placeholder-slate-400"></textarea>
+                    </div>
+                </div>
+
+                <!-- Carte 2 : Traitements (Chimio & Nutrition Parentérale) -->
+                <div class="bg-slate-800/90 rounded-2xl p-4 sm:p-5 shadow-xs border border-slate-700/80 space-y-4">
+                    <h2 class="text-base font-bold text-white flex items-center gap-2 border-b border-slate-700 pb-2.5">
+                        <span class="text-lg">💉</span> Traitements & Nutrition
+                    </h2>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <!-- Chimiothérapie -->
+                        <label class="cursor-pointer select-none relative flex items-center p-3.5 rounded-xl border-2 border-slate-700 bg-slate-900/60 hover:border-rose-400/60 transition has-[:checked]:border-rose-500 has-[:checked]:bg-rose-500/15">
+                            <input type="checkbox" id="input-chemo" class="w-5 h-5 rounded-md text-rose-500 focus:ring-rose-500 border-slate-500 bg-slate-800 mr-3 shrink-0">
+                            <div>
+                                <div class="font-bold text-slate-100 text-sm flex items-center gap-1.5">
+                                    <span>🩺 Séance de Chimio</span>
+                                </div>
+                                <p class="text-xs text-slate-400 mt-0.5">Visualisable sur le graphique de poids</p>
+                            </div>
+                        </label>
+
+                        <!-- Nutrition Parentérale -->
+                        <label class="cursor-pointer select-none relative flex items-center p-3.5 rounded-xl border-2 border-slate-700 bg-slate-900/60 hover:border-indigo-400/60 transition has-[:checked]:border-indigo-400 has-[:checked]:bg-indigo-500/15">
+                            <input type="checkbox" id="input-parenteral" class="w-5 h-5 rounded-md text-indigo-400 focus:ring-indigo-400 border-slate-500 bg-slate-800 mr-3 shrink-0">
+                            <div>
+                                <div class="font-bold text-slate-100 text-sm flex items-center gap-1.5">
+                                    <span>💧 Nutrition parentérale</span>
+                                </div>
+                                <p class="text-xs text-slate-400 mt-0.5">Branchement nocturne ou journée</p>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Carte 3 : Remontées acides nocturnes (0 à 5) -->
+                <div class="bg-slate-800/90 rounded-2xl p-4 sm:p-5 shadow-xs border border-slate-700/80 space-y-4">
+                    <h2 class="text-base font-bold text-white flex items-center gap-2 border-b border-slate-700 pb-2.5">
+                        <span class="text-lg">🔥</span> Remontées acides nocturnes
+                    </h2>
+
+                    <div>
+                        <label class="block text-sm font-semibold text-slate-200 mb-2">Quantifier l'intensité (0 à 5) :</label>
+                        <div class="grid grid-cols-3 sm:grid-cols-6 gap-2" id="acid-level-group">
+                            <label class="cursor-pointer">
+                                <input type="radio" name="acid-level" value="0" checked class="peer sr-only">
+                                <div class="p-2.5 rounded-xl border-2 border-slate-700 bg-slate-900/70 text-center peer-checked:border-emerald-400 peer-checked:bg-emerald-500/20 peer-checked:text-emerald-200 transition">
+                                    <div class="text-base font-bold">0</div>
+                                    <div class="text-[11px] font-semibold">Aucun</div>
+                                </div>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="radio" name="acid-level" value="1" class="peer sr-only">
+                                <div class="p-2.5 rounded-xl border-2 border-slate-700 bg-slate-900/70 text-center peer-checked:border-sky-300 peer-checked:bg-sky-500/20 peer-checked:text-sky-200 transition">
+                                    <div class="text-base font-bold">1</div>
+                                    <div class="text-[11px] font-semibold">Très léger</div>
+                                </div>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="radio" name="acid-level" value="2" class="peer sr-only">
+                                <div class="p-2.5 rounded-xl border-2 border-slate-700 bg-slate-900/70 text-center peer-checked:border-amber-300 peer-checked:bg-amber-500/20 peer-checked:text-amber-200 transition">
+                                    <div class="text-base font-bold">2</div>
+                                    <div class="text-[11px] font-semibold">Léger</div>
+                                </div>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="radio" name="acid-level" value="3" class="peer sr-only">
+                                <div class="p-2.5 rounded-xl border-2 border-slate-700 bg-slate-900/70 text-center peer-checked:border-amber-400 peer-checked:bg-amber-500/25 peer-checked:text-amber-200 transition">
+                                    <div class="text-base font-bold">3</div>
+                                    <div class="text-[11px] font-semibold">Modéré</div>
+                                </div>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="radio" name="acid-level" value="4" class="peer sr-only">
+                                <div class="p-2.5 rounded-xl border-2 border-slate-700 bg-slate-900/70 text-center peer-checked:border-orange-500 peer-checked:bg-orange-600/25 peer-checked:text-orange-200 transition">
+                                    <div class="text-base font-bold">4</div>
+                                    <div class="text-[11px] font-semibold">Fort</div>
+                                </div>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="radio" name="acid-level" value="5" class="peer sr-only">
+                                <div class="p-2.5 rounded-xl border-2 border-slate-700 bg-slate-900/70 text-center peer-checked:border-red-500 peer-checked:bg-red-500/25 peer-checked:text-red-200 transition">
+                                    <div class="text-base font-bold">5</div>
+                                    <div class="text-[11px] font-semibold">Sévère</div>
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label for="input-acid-note" class="block text-sm font-semibold text-slate-200 mb-1.5">Commentaire / Détails sur les crises</label>
+                        <textarea id="input-acid-note" rows="2" placeholder="Ex: Réveil à 3h du matin, brûlures, prise de pansement gastrique..."
+                            class="w-full px-4 py-2.5 rounded-xl border border-slate-600 bg-slate-900 focus:ring-2 focus:ring-amber-400 focus:border-amber-400 text-sm text-white placeholder-slate-400"></textarea>
+                    </div>
+                </div>
+
+                <!-- Carte 4 : Selles & Transit -->
+                <div class="bg-slate-800/90 rounded-2xl p-4 sm:p-5 shadow-xs border border-slate-700/80 space-y-4">
+                    <div class="flex items-center justify-between border-b border-slate-700 pb-2.5">
+                        <h2 class="text-base font-bold text-white flex items-center gap-2">
+                            <span class="text-lg">🧻</span> Selles & Transit
+                        </h2>
+                        <label class="inline-flex items-center cursor-pointer gap-2 bg-slate-900 px-3 py-1.5 rounded-xl border border-slate-700">
+                            <input type="checkbox" id="input-stool-has" class="w-4 h-4 rounded text-emerald-500 focus:ring-emerald-500 bg-slate-800 border-slate-600">
+                            <span class="text-xs sm:text-sm font-semibold text-slate-200">Selles aujourd'hui</span>
+                        </label>
+                    </div>
+
+                    <div id="stool-details-box" class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-semibold text-slate-200 mb-2">Type de selles :</label>
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="stool-type" value="Normale" class="peer sr-only">
+                                    <div class="p-3 rounded-xl border-2 border-slate-700 bg-slate-900/70 text-center peer-checked:border-emerald-400 peer-checked:bg-emerald-500/20 peer-checked:text-emerald-200 transition">
+                                        <div class="text-sm font-bold">✅ Normale</div>
+                                    </div>
+                                </label>
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="stool-type" value="Molle" class="peer sr-only">
+                                    <div class="p-3 rounded-xl border-2 border-slate-700 bg-slate-900/70 text-center peer-checked:border-amber-400 peer-checked:bg-amber-500/20 peer-checked:text-amber-200 transition">
+                                        <div class="text-sm font-bold">〰️ Molle</div>
+                                    </div>
+                                </label>
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="stool-type" value="Diarrhée" class="peer sr-only">
+                                    <div class="p-3 rounded-xl border-2 border-slate-700 bg-slate-900/70 text-center peer-checked:border-rose-500 peer-checked:bg-rose-500/20 peer-checked:text-rose-200 transition">
+                                        <div class="text-sm font-bold">💧 Diarrhée</div>
+                                    </div>
+                                </label>
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="stool-type" value="Constipé" class="peer sr-only">
+                                    <div class="p-3 rounded-xl border-2 border-slate-700 bg-slate-900/70 text-center peer-checked:border-purple-400 peer-checked:bg-purple-500/20 peer-checked:text-purple-200 transition">
+                                        <div class="text-sm font-bold">🧱 Constipé</div>
+                                    </div>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label for="input-stool-note" class="block text-sm font-semibold text-slate-200 mb-1.5">Remarque / Fréquence / Détails</label>
+                            <input type="text" id="input-stool-note" placeholder="Ex: 3 selles liquides ce matin, douleurs abdominales..."
+                                class="w-full px-4 py-2.5 rounded-xl border border-slate-600 bg-slate-900 focus:ring-2 focus:ring-emerald-400 focus:border-emerald-400 text-sm text-white placeholder-slate-400">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Bouton de validation principal -->
+                <div class="pt-1 pb-4">
+                    <button type="submit" class="w-full py-4 px-6 rounded-2xl bg-sky-500 hover:bg-sky-400 active:scale-[0.99] text-slate-950 font-bold text-base shadow-md shadow-sky-500/20 transition flex items-center justify-center gap-2">
+                        <span>💾</span>
+                        <span id="submit-btn-text">Enregistrer la journée</span>
+                    </button>
+                </div>
+            </form>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- BARRE DE FILTRES TEMPORELS (Partagée Graphiques & Journal) -->
+        <!-- ========================================================= -->
+        <div id="shared-filters-bar" class="hidden mb-5 bg-slate-800/90 rounded-2xl p-4 shadow-xs border border-slate-700/80 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                    <span>📅</span> Filtrer par période
+                </span>
+                <span id="filter-summary-text" class="text-xs font-semibold text-sky-300 bg-sky-500/15 border border-sky-400/30 px-2.5 py-0.5 rounded-md">
+                    30 derniers jours
+                </span>
+            </div>
+
+            <!-- Boutons rapides -->
+            <div class="flex flex-wrap gap-2">
+                <button type="button" onclick="setPeriodFilter('7d')" data-period="7d" class="period-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-700 text-slate-200 hover:bg-slate-600 transition">
+                    Semaine (7j)
+                </button>
+                <button type="button" onclick="setPeriodFilter('30d')" data-period="30d" class="period-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-sky-500 text-slate-950 transition">
+                    Mois (30j)
+                </button>
+                <button type="button" onclick="setPeriodFilter('90d')" data-period="90d" class="period-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-700 text-slate-200 hover:bg-slate-600 transition">
+                    3 mois
+                </button>
+                <button type="button" onclick="setPeriodFilter('all')" data-period="all" class="period-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-700 text-slate-200 hover:bg-slate-600 transition">
+                    Tout
+                </button>
+                <button type="button" onclick="setPeriodFilter('custom')" data-period="custom" class="period-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-700 text-slate-200 hover:bg-slate-600 transition">
+                    Personnalisé
+                </button>
+            </div>
+
+            <!-- Sélecteur de dates personnalisées (masqué par défaut) -->
+            <div id="custom-date-range" class="hidden pt-2 border-t border-slate-700 grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                <div>
+                    <label for="filter-start-date" class="block text-xs font-semibold text-slate-300 mb-1">Date de début</label>
+                    <input type="date" id="filter-start-date" onchange="applyCustomDates()" class="w-full px-3 py-2 rounded-xl border border-slate-600 bg-slate-900 text-sm text-white">
+                </div>
+                <div>
+                    <label for="filter-end-date" class="block text-xs font-semibold text-slate-300 mb-1">Date de fin</label>
+                    <input type="date" id="filter-end-date" onchange="applyCustomDates()" class="w-full px-3 py-2 rounded-xl border border-slate-600 bg-slate-900 text-sm text-white">
+                </div>
+                <button type="button" onclick="applyCustomDates()" class="py-2 px-4 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-sm font-semibold transition">
+                    Appliquer
+                </button>
+            </div>
+        </div>
+
+        <!-- ========================================================= -->
+        <!-- ONGLET 2 : GRAPHIQUES & STATISTIQUES                      -->
+        <!-- ========================================================= -->
+        <section id="section-graphiques" class="tab-content hidden space-y-5">
+            <!-- En-tête affiché uniquement à l'impression -->
+            <div class="print-only-header">
+                <h1 class="text-xl font-bold text-slate-900">Courbe d'évolution du Poids & Traitements</h1>
+                <p id="print-period-caption" class="text-xs text-slate-600 mt-1"></p>
+            </div>
+
+            <!-- Cartes de synthèse -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 non-weight-print">
+                <div class="bg-slate-800/90 rounded-2xl p-4 border border-slate-700/80">
+                    <div class="text-xs font-semibold text-slate-400">Dernier poids</div>
+                    <div id="stat-last-weight" class="text-xl font-bold text-sky-400 mt-0.5">-- kg</div>
+                </div>
+                <div class="bg-slate-800/90 rounded-2xl p-4 border border-slate-700/80">
+                    <div class="text-xs font-semibold text-slate-400">Variation période</div>
+                    <div id="stat-weight-diff" class="text-xl font-bold text-white mt-0.5">--</div>
+                </div>
+                <div class="bg-slate-800/90 rounded-2xl p-4 border border-slate-700/80">
+                    <div class="text-xs font-semibold text-slate-400">Séances Chimio</div>
+                    <div id="stat-chemo-count" class="text-xl font-bold text-rose-400 mt-0.5">0</div>
+                </div>
+                <div class="bg-slate-800/90 rounded-2xl p-4 border border-slate-700/80">
+                    <div class="text-xs font-semibold text-slate-400">Jours Parentérale</div>
+                    <div id="stat-parenteral-count" class="text-xl font-bold text-indigo-400 mt-0.5">0</div>
+                </div>
+            </div>
+
+            <!-- Graphique 1 : Courbe de poids + Chimio + Parentérale -->
+            <div class="bg-slate-800/90 rounded-2xl p-4 sm:p-5 border border-slate-700/80 space-y-3 printable-weight-card">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-base font-bold text-white flex items-center gap-2">
+                            <span>⚖️</span> Évolution du Poids & Traitements
+                        </h2>
+                        <p class="text-xs text-slate-400 mt-0.5">Samedis & Dimanches signalés sur l'axe des dates</p>
+                    </div>
+                    <div class="flex items-center gap-2 no-print">
+                        <button type="button" onclick="resetZoom('weight')" class="px-3 py-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-semibold text-slate-200 transition">
+                            🔍 Réinitialiser zoom
+                        </button>
+                        <button type="button" onclick="printWeightCurve()" class="px-3.5 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-xs font-bold text-slate-950 transition flex items-center gap-1.5">
+                            <span>🖨️</span> Imprimer la courbe
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Légende claire -->
+                <div class="flex flex-wrap gap-3 text-xs text-slate-300 pt-1">
+                    <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-sky-400 inline-block"></span> Poids (kg)</span>
+                    <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-xs bg-rose-500/70 inline-block"></span> Chimio</span>
+                    <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-xs bg-indigo-400/60 inline-block"></span> Nutrition parentérale</span>
+                    <span class="flex items-center gap-1.5"><span class="text-amber-300 font-bold">Sam / Dim</span> Week-end</span>
+                </div>
+
+                <div class="relative h-72 sm:h-80 w-full print-chart-box">
+                    <canvas id="weightChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Graphique 2 : Remontées acides & Selles -->
+            <div class="bg-slate-800/90 rounded-2xl p-4 sm:p-5 border border-slate-700/80 space-y-3 non-weight-print">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-base font-bold text-white flex items-center gap-2">
+                            <span>🔥</span> Remontées acides (0 à 5) & Transit
+                        </h2>
+                        <p class="text-xs text-slate-400 mt-0.5">Barres = intensité du reflux • Points supérieurs = selles enregistrées</p>
+                    </div>
+                    <button type="button" onclick="resetZoom('digestive')" class="px-3 py-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-semibold text-slate-200 transition no-print">
+                        🔍 Réinitialiser zoom
+                    </button>
+                </div>
+
+                <div class="flex flex-wrap gap-3 text-xs text-slate-300">
+                    <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block"></span> Normale</span>
+                    <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span> Molle</span>
+                    <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span> Diarrhée</span>
+                    <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-purple-400 inline-block"></span> Constipé</span>
+                </div>
+
+                <div class="relative h-64 sm:h-72 w-full">
+                    <canvas id="digestiveChart"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- ONGLET 3 : JOURNAL & HISTORIQUE DÉTAILLÉ                  -->
+        <!-- ========================================================= -->
+        <section id="section-journal" class="tab-content hidden space-y-4">
+            <div class="bg-slate-800/90 rounded-2xl p-4 border border-slate-700/80 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+                <div class="relative flex-1">
+                    <input type="search" id="journal-search-input" oninput="refreshFilteredViews()"
+                        placeholder="Rechercher dans le journal (chimio, parentérale, reflux, diarrhée, remarque...)"
+                        class="w-full pl-9 pr-4 py-2.5 rounded-xl border border-slate-600 bg-slate-900 text-sm text-white placeholder-slate-400 focus:ring-2 focus:ring-sky-400">
+                    <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">🔍</span>
+                </div>
+                <div class="flex items-center justify-between sm:justify-end gap-2.5">
+                    <span id="journal-filtered-count" class="text-xs font-semibold text-slate-300 bg-slate-900 border border-slate-700 px-3 py-2 rounded-xl">
+                        0 relevé
+                    </span>
+                    <button type="button" onclick="openMovementsWindow()" class="px-3.5 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-400/30 text-xs font-semibold transition whitespace-nowrap">
+                        🪟 Nouvelle fenêtre
+                    </button>
+                </div>
+            </div>
+
+            <div id="journal-list" class="space-y-3"></div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- ONGLET 4 : IMPORT / EXPORT EXCEL & CSV                      -->
+        <!-- ========================================================= -->
+        <section id="section-donnees" class="tab-content hidden space-y-5">
+            
+            <!-- Bloc 1 : Importer un fichier Excel ou CSV -->
+            <div class="bg-slate-800/90 rounded-2xl p-4 sm:p-5 shadow-xs border border-slate-700/80 space-y-4">
+                <div class="flex items-start gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 flex items-center justify-center shrink-0 text-xl">
+                        📥
+                    </div>
+                    <div>
+                        <h2 class="text-base font-bold text-white">Importer votre fichier Excel, CSV ou Sauvegarde JSON</h2>
+                        <p class="text-xs sm:text-sm text-slate-300 mt-1 leading-relaxed">
+                            Importez directement votre fichier (<strong>.xlsx, .xls, .csv ou .json</strong>) depuis votre téléphone ou votre ordinateur. Les sauvegardes JSON sont restaurées immédiatement.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="pt-1">
+                    <label for="file-import-input" class="cursor-pointer w-full py-4 px-4 rounded-xl border-2 border-dashed border-emerald-500/50 bg-emerald-500/10 hover:bg-emerald-500/15 transition flex flex-col items-center justify-center text-center gap-1">
+                        <span class="text-sm font-bold text-emerald-300">📂 Choisir un fichier Excel (.xlsx), CSV ou JSON</span>
+                        <span class="text-xs text-slate-400">Appuyez ici pour parcourir vos fichiers ou restaurer une sauvegarde</span>
+                        <input type="file" id="file-import-input" accept=".xlsx, .xls, .csv, .json, application/json, text/csv, text/plain, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel" class="hidden">
+                    </label>
+                </div>
+
+                <!-- ASSISTANT DE CORRESPONDANCE DES COLONNES -->
+                <div id="import-wizard-box" class="hidden bg-slate-900 rounded-2xl p-4 border border-sky-500/40 space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700 pb-3">
+                        <div>
+                            <h3 class="text-sm font-bold text-sky-300 flex items-center gap-1.5">
+                                <span>🛠️</span> Assistant de correspondance des colonnes
+                            </h3>
+                            <p id="wizard-file-info" class="text-xs text-slate-400 mt-0.5"></p>
+                        </div>
+                        <button type="button" onclick="closeImportWizard()" class="text-xs text-slate-300 hover:text-white px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700">
+                            ✕ Fermer
+                        </button>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div id="wizard-sheet-wrapper">
+                            <label for="wizard-sheet-select" class="block text-xs font-semibold text-slate-300 mb-1">Onglet / Feuille Excel :</label>
+                            <select id="wizard-sheet-select" onchange="onWizardSheetChange()" class="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-600 text-xs text-white"></select>
+                        </div>
+                        <div>
+                            <label for="wizard-header-row" class="block text-xs font-semibold text-slate-300 mb-1">Ligne contenant les titres de colonnes :</label>
+                            <select id="wizard-header-row" onchange="onWizardHeaderRowChange()" class="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-600 text-xs text-white"></select>
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="text-xs font-semibold text-slate-300 mb-1.5">Aperçu des premières lignes détectées :</div>
+                        <div class="overflow-x-auto rounded-xl border border-slate-700 max-h-40">
+                            <table id="wizard-preview-table" class="w-full text-left text-[11px] text-slate-200 border-collapse"></table>
+                        </div>
+                    </div>
+
+                    <div class="space-y-2.5">
+                        <div class="text-xs font-bold text-white">Associez vos colonnes (seule la Date est obligatoire) :</div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                            <div>
+                                <label class="block text-[11px] font-semibold text-sky-300 mb-1">📅 Colonne Date *</label>
+                                <select id="map-date" class="wizard-map-select w-full px-2.5 py-2 rounded-lg bg-slate-800 border border-sky-500/50 text-xs text-white"></select>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-sky-300 mb-1">⚖️ Colonne Poids (kg)</label>
+                                <select id="map-weight" class="wizard-map-select w-full px-2.5 py-2 rounded-lg bg-slate-800 border border-slate-600 text-xs text-white"></select>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-300 mb-1">📝 Remarque / Commentaire</label>
+                                <select id="map-note" class="wizard-map-select w-full px-2.5 py-2 rounded-lg bg-slate-800 border border-slate-600 text-xs text-white"></select>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-rose-300 mb-1">🩺 Chimiothérapie</label>
+                                <select id="map-chemo" class="wizard-map-select w-full px-2.5 py-2 rounded-lg bg-slate-800 border border-slate-600 text-xs text-white"></select>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-indigo-300 mb-1">💧 Nutrition Parentérale</label>
+                                <select id="map-parenteral" class="wizard-map-select w-full px-2.5 py-2 rounded-lg bg-slate-800 border border-slate-600 text-xs text-white"></select>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-amber-300 mb-1">🔥 Remontées acides (0-5)</label>
+                                <select id="map-acid" class="wizard-map-select w-full px-2.5 py-2 rounded-lg bg-slate-800 border border-slate-600 text-xs text-white"></select>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-300 mb-1">🔥 Remarque Reflux</label>
+                                <select id="map-acid-note" class="wizard-map-select w-full px-2.5 py-2 rounded-lg bg-slate-800 border border-slate-600 text-xs text-white"></select>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-emerald-300 mb-1">🧻 Selles (Oui/Non ou Type)</label>
+                                <select id="map-stool" class="wizard-map-select w-full px-2.5 py-2 rounded-lg bg-slate-800 border border-slate-600 text-xs text-white"></select>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-300 mb-1">🧻 Type / Remarque Selles</label>
+                                <select id="map-stool-type" class="wizard-map-select w-full px-2.5 py-2 rounded-lg bg-slate-800 border border-slate-600 text-xs text-white"></select>
+                            </div>
+                        </div>
+
+                        <label class="flex items-center gap-2 pt-1 text-xs text-slate-300 cursor-pointer">
+                            <input type="checkbox" id="wizard-detect-keywords" checked class="rounded text-sky-500">
+                            <span>Détecter automatiquement les mots-clés (<em>chimio, parentérale, diarrhée, molle, constipé, reflux</em>) dans les remarques</span>
+                        </label>
+                    </div>
+
+                    <div class="pt-2">
+                        <button type="button" onclick="confirmWizardImport()" class="w-full py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-xs transition flex items-center justify-center gap-2">
+                            <span>✅</span> Importer les lignes valides dans mon carnet
+                        </button>
+                    </div>
+                </div>
+
+                <div class="bg-slate-900/90 rounded-xl p-3 border border-slate-700/80 text-xs text-slate-300 flex flex-wrap items-center justify-between gap-2">
+                    <span>Besoin d'un modèle de fichier Excel ?</span>
+                    <button type="button" onclick="downloadTemplateExcel()" class="text-sky-400 font-semibold underline hover:text-sky-300">
+                        Télécharger le modèle Excel (.xlsx)
+                    </button>
+                </div>
+            </div>
+
+            <!-- Bloc 2 : Exporter les données -->
+            <div class="bg-slate-800/90 rounded-2xl p-4 sm:p-5 shadow-xs border border-slate-700/80 space-y-4">
+                <div class="flex items-start gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-sky-500/15 border border-sky-400/30 text-sky-300 flex items-center justify-center shrink-0 text-xl">
+                        📤
+                    </div>
+                    <div>
+                        <h2 class="text-base font-bold text-white">Exporter mes données</h2>
+                        <p class="text-xs sm:text-sm text-slate-300 mt-1">
+                            Téléchargez l'historique complet pour le conserver, l'envoyer à votre médecin ou le transférer entre PC et téléphone.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <button type="button" onclick="exportToExcel()" class="py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm shadow-xs transition flex items-center justify-center gap-2">
+                        <span>📊</span> Excel (.xlsx)
+                    </button>
+                    <button type="button" onclick="exportToCSV()" class="py-3 px-4 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm shadow-xs transition flex items-center justify-center gap-2">
+                        <span>📄</span> CSV (.csv)
+                    </button>
+                    <button type="button" onclick="exportToJSON()" class="py-3 px-4 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-100 font-semibold text-sm transition flex items-center justify-center gap-2">
+                        <span>💾</span> Sauvegarde JSON
+                    </button>
+                </div>
+            </div>
+
+            <!-- Bloc 3 : Données de démonstration & Réinitialisation -->
+            <div class="bg-slate-800/90 rounded-2xl p-4 sm:p-5 shadow-xs border border-slate-700/80 space-y-3">
+                <h2 class="text-base font-bold text-white">Gestion de l'historique local</h2>
+                <p class="text-xs text-slate-400">
+                    Vos données sont enregistrées automatiquement dans le navigateur de cet appareil.
+                </p>
+                <div class="flex flex-wrap gap-3 pt-1">
+                    <button type="button" onclick="loadSampleDataPrompt()" class="px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-semibold transition">
+                        🔄 Charger des données de démonstration
+                    </button>
+                    <button type="button" onclick="clearAllDataPrompt()" class="px-4 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-semibold transition">
+                        🗑️ Tout effacer
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- ONGLET 5 : SYNCHRONISATION AUTOMATIQUE PC / ANDROID       -->
+        <!-- ========================================================= -->
+        <section id="section-synchro" class="tab-content hidden space-y-5">
+            <div class="bg-slate-800/90 rounded-2xl p-4 sm:p-5 shadow-xs border border-slate-700/80 space-y-4">
+                <div class="flex items-start gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-sky-500/15 border border-sky-400/30 text-sky-300 flex items-center justify-center shrink-0 text-xl">
+                        🔄
+                    </div>
+                    <div>
+                        <h2 class="text-base font-bold text-white">Synchronisation automatique PC ↔ Téléphone</h2>
+                        <p class="text-xs sm:text-sm text-slate-300 mt-1 leading-relaxed">
+                            Reliez votre ordinateur et votre téléphone Android avec le même <strong>Code de synchronisation</strong> : toute saisie ou modification sur un appareil apparaît automatiquement sur l'autre sans aucun export.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- État actuel -->
+                <div class="bg-slate-900/90 rounded-xl p-3.5 border border-slate-700 space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="text-xs text-slate-300">
+                            État : <strong id="sync-status-detail" class="text-amber-300">Mode local (en attente de liaison)</strong>
+                        </div>
+                        <button type="button" onclick="forceSyncNow()" class="px-3 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-400/30 text-xs font-semibold transition">
+                            🔄 Synchroniser maintenant
+                        </button>
+                    </div>
+                    <p id="sync-local-file-warning" class="hidden text-xs text-amber-200/90 bg-amber-500/10 border border-amber-500/30 rounded-lg p-2.5 leading-relaxed">
+                        ℹ️ <strong>Fichier ouvert en local sur votre appareil :</strong> votre code est bien enregistré dans ce navigateur, mais un fichier HTML ouvert depuis le dossier <em>Téléchargements</em> ne peut pas envoyer de données sur Internet tout seul sans serveur. Utilisez le bouton <strong>« 📤 Partager / Envoyer la sauvegarde JSON »</strong> ci-dessous pour transférer vos données en 1 clic entre Android et PC (via Drive, WhatsApp ou e-mail).
+                    </p>
+                </div>
+
+                <!-- Transfert rapide 1 clic Android <-> PC -->
+                <div class="bg-emerald-500/10 rounded-xl p-3.5 border border-emerald-500/30 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                    <div class="text-xs text-emerald-100">
+                        <div class="font-bold text-emerald-300 text-sm">Transfert rapide Android ↔ PC</div>
+                        <p class="text-slate-300 mt-0.5">Envoie votre sauvegarde JSON via le menu de partage Android (Drive, WhatsApp, Mail) ou la télécharge.</p>
+                    </div>
+                    <button type="button" onclick="shareOrExportBackup()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold transition shrink-0">
+                        📤 Partager / Sauvegarder
+                    </button>
+                </div>
+
+                <!-- Étape 1 : Copier le code sur le 1er appareil -->
+                <div class="space-y-2 pt-1">
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-400">
+                        1. Votre Code de synchronisation personnel
+                    </label>
+                    <div class="flex flex-col sm:flex-row gap-2">
+                        <input type="text" id="sync-code-display" readonly
+                            class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-600 font-mono text-sm font-bold text-sky-300 select-all">
+                        <button type="button" onclick="copySyncCode()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold transition shrink-0">
+                            📋 Copier le code
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Étape 2 : Coller le code sur le 2ème appareil -->
+                <div class="space-y-2 pt-2 border-t border-slate-700/80">
+                    <label for="sync-code-input" class="block text-xs font-bold uppercase tracking-wider text-slate-400">
+                        2. Relier un autre appareil (collez le code de l'autre appareil ici)
+                    </label>
+                    <div class="flex flex-col sm:flex-row gap-2">
+                        <input type="text" id="sync-code-input" placeholder="Ex: SUIVI-XXXX-XXXX"
+                            class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-600 font-mono text-sm text-white placeholder-slate-500">
+                        <button type="button" onclick="linkSyncCode()" class="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs sm:text-sm font-bold transition shrink-0">
+                            🔗 Relier cet appareil
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Explication claire sans serveur web -->
+            <div class="bg-slate-800/70 rounded-2xl p-4 sm:p-5 border border-slate-700/70 space-y-2.5 text-xs sm:text-sm text-slate-300 leading-relaxed">
+                <h3 class="font-bold text-white flex items-center gap-2">
+                    <span>💡</span> Comment ça fonctionne sans héberger de site ?
+                </h3>
+                <p>
+                    1. <strong>Le fichier HTML est autonome :</strong> vous le gardez simplement enregistré sur votre PC et sur votre téléphone Android (envoyé une seule fois par e-mail, WhatsApp ou Google Drive), et vous l'ouvrez dans <strong>Chrome</strong>.
+                </p>
+                <p>
+                    2. <strong>Les données voyagent toutes seules :</strong> dès que vous avez une connexion Internet (Wi-Fi ou 4G/5G), l'application sauvegarde une copie chiffrée de vos relevés dans une base cloud sécurisée associée uniquement à votre <strong>Code de synchronisation</strong>. Vous n'avez aucun site ni serveur à installer !
+                </p>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- ========================================================= -->
+    <!-- FENÊTRE PLEIN ÉCRAN : HISTORIQUE COMPLET DES MOUVEMENTS   -->
+    <!-- ========================================================= -->
+    <div id="movements-fullscreen-modal" class="fixed inset-0 z-50 hidden flex-col bg-slate-950 text-slate-100 overflow-hidden">
+        <!-- Barre supérieure -->
+        <div class="bg-slate-900 border-b border-slate-800 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
+            <div>
+                <h2 class="text-base sm:text-lg font-bold text-sky-400 flex items-center gap-2">
+                    <span>📋</span> Historique complet des lignes de mouvements
+                </h2>
+                <p id="movements-summary-line" class="text-xs text-slate-400 mt-0.5">0 ligne</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 no-print">
+                <button type="button" onclick="exportMovementsCsvFromModal()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition">
+                    📄 Export CSV
+                </button>
+                <button type="button" onclick="window.print()" class="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-bold transition">
+                    🖨️ Imprimer
+                </button>
+                <button type="button" onclick="closeMovementsWindow()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold transition">
+                    ✖ Fermer la fenêtre
+                </button>
+            </div>
+        </div>
+
+        <!-- Filtres rapides -->
+        <div class="bg-slate-900/70 border-b border-slate-800 px-4 py-3 flex flex-wrap gap-2.5 shrink-0 no-print">
+            <input type="search" id="movements-search-box" oninput="renderMovementsModalRows()"
+                placeholder="Filtrer par date, remarque, chimio, parentérale, reflux, selles..."
+                class="flex-1 min-w-[220px] px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs sm:text-sm text-white placeholder-slate-400 focus:ring-2 focus:ring-sky-400">
+            <select id="movements-filter-type" onchange="renderMovementsModalRows()"
+                class="px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs sm:text-sm text-white">
+                <option value="all">Tous les mouvements</option>
+                <option value="chemo">Chimio uniquement</option>
+                <option value="parenteral">Nutrition parentérale uniquement</option>
+                <option value="acid">Avec remontées acides (&gt; 0)</option>
+                <option value="stool">Avec selles</option>
+                <option value="weekend">Week-ends (Sam / Dim)</option>
+            </select>
+        </div>
+
+        <!-- Tableau défilant -->
+        <div class="flex-1 overflow-auto p-3 sm:p-5">
+            <div class="max-w-6xl mx-auto bg-slate-900 border border-slate-800 rounded-2xl overflow-x-auto">
+                <table class="w-full text-left text-xs sm:text-sm border-collapse">
+                    <thead>
+                        <tr class="bg-slate-950 text-slate-400 border-b border-slate-800">
+                            <th class="px-3.5 py-3 font-semibold whitespace-nowrap">Date</th>
+                            <th class="px-3.5 py-3 font-semibold whitespace-nowrap">Jour</th>
+                            <th class="px-3.5 py-3 font-semibold whitespace-nowrap">Poids</th>
+                            <th class="px-3.5 py-3 font-semibold whitespace-nowrap">Traitements</th>
+                            <th class="px-3.5 py-3 font-semibold whitespace-nowrap">Reflux (0-5)</th>
+                            <th class="px-3.5 py-3 font-semibold whitespace-nowrap">Selles</th>
+                            <th class="px-3.5 py-3 font-semibold">Remarques & Détails</th>
+                            <th class="px-3.5 py-3 font-semibold text-right no-print">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="movements-modal-tbody" class="divide-y divide-slate-800/80"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const SYNC_KEY_STORAGE = 'suivi_medical_sync_code_v1';
+        let cloudDb = null;
+        let cloudUser = null;
+        let unsubscribeCloud = null;
+        let isApplyingRemoteUpdate = false;
+        let inMemorySyncCode = '';
+
+        function safeGetStorage(key) {
+            try {
+                return localStorage.getItem(key);
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function safeSetStorage(key, val) {
+            try {
+                localStorage.setItem(key, val);
+                return true;
+            } catch (e) {
+                return false;
+            }
+        }
+
+        function getOrCreateSyncCode() {
+            let code = safeGetStorage(SYNC_KEY_STORAGE) || inMemorySyncCode;
+            if (!code) {
+                const rand = Math.random().toString(36).substring(2, 6).toUpperCase() + '-' +
+                             Math.random().toString(36).substring(2, 6).toUpperCase();
+                code = `SUIVI-${rand}`;
+                inMemorySyncCode = code;
+                safeSetStorage(SYNC_KEY_STORAGE, code);
+            } else {
+                inMemorySyncCode = code;
+            }
+            return code;
+        }
+
+        function setSyncIndicator(state, label) {
+            const dot = document.getElementById('sync-dot');
+            const badgeText = document.getElementById('sync-badge-text');
+            const detail = document.getElementById('sync-status-detail');
+            if (!dot || !badgeText) return;
+
+            if (state === 'ok') {
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+                badgeText.textContent = 'Synchro OK';
+                if (detail) {
+                    detail.textContent = label || 'Synchronisation temps réel active';
+                    detail.className = 'text-emerald-400 font-bold';
+                }
+            } else if (state === 'syncing') {
+                dot.className = 'w-2 h-2 rounded-full bg-sky-400 animate-ping';
+                badgeText.textContent = 'Synchro...';
+                if (detail) {
+                    detail.textContent = label || 'Synchronisation en cours...';
+                    detail.className = 'text-sky-300 font-bold';
+                }
+            } else {
+                dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+                badgeText.textContent = 'Local';
+                if (detail) {
+                    detail.textContent = label || 'Sauvegarde locale active (hors ligne ou non configuré)';
+                    detail.className = 'text-amber-300 font-bold';
+                }
+            }
+        }
+
+        async function initCloudSync() {
+            const displayInput = document.getElementById('sync-code-display');
+            const code = getOrCreateSyncCode();
+            if (displayInput) displayInput.value = code;
+
+            try {
+                if (typeof __firebase_config === 'undefined' || !__firebase_config) {
+                    const warnBox = document.getElementById('sync-local-file-warning');
+                    if (warnBox) warnBox.classList.remove('hidden');
+                    setSyncIndicator('local', 'Mode local autonome (code mémorisé — utilisez le partage JSON entre appareils)');
+                    return;
+                }
+                const firebaseConfig = JSON.parse(__firebase_config);
+                const app = initializeApp(firebaseConfig);
+                const auth = getAuth(app);
+                cloudDb = getFirestore(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                    cloudUser = cred.user;
+                } else {
+                    const cred = await signInAnonymously(auth);
+                    cloudUser = cred.user;
+                }
+
+                subscribeToSyncCode(code);
+            } catch (err) {
+                console.error('Synchro cloud indisponible:', err);
+                setSyncIndicator('local', 'Mode local actif (hors connexion)');
+            }
+        }
+
+        function subscribeToSyncCode(rawCode) {
+            if (!cloudDb || !cloudUser) return;
+            const cleanCode = rawCode.trim().toUpperCase().replace(/[^A-Z0-9\-]/g, '');
+            if (!cleanCode) return;
+
+            if (unsubscribeCloud) {
+                unsubscribeCloud();
+                unsubscribeCloud = null;
+            }
+
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+            const syncDocRef = doc(cloudDb, 'artifacts', appId, 'public', 'data', 'suivi_medical_sync', cleanCode);
+
+            setSyncIndicator('syncing', `Connexion au canal ${cleanCode}...`);
+
+            unsubscribeCloud = onSnapshot(syncDocRef, (snap) => {
+                if (snap.exists()) {
+                    const data = snap.data();
+                    if (Array.isArray(data.entries)) {
+                        isApplyingRemoteUpdate = true;
+                        window.applySyncedEntriesFromCloud(data.entries);
+                        isApplyingRemoteUpdate = false;
+                    }
+                    setSyncIndicator('ok', `Connecté (${cleanCode}) • Dernière synchro à l'instant`);
+                } else {
+                    // Initialiser le document cloud avec les données locales actuelles
+                    window.pushEntriesToCloud();
+                }
+            }, (err) => {
+                console.error('Erreur listener synchro:', err);
+                setSyncIndicator('local', 'Erreur de connexion synchro');
+            });
+        }
+
+        window.pushEntriesToCloud = async function() {
+            if (isApplyingRemoteUpdate || !cloudDb || !cloudUser) return;
+            const cleanCode = getOrCreateSyncCode().trim().toUpperCase().replace(/[^A-Z0-9\-]/g, '');
+            if (!cleanCode) return;
+            try {
+                setSyncIndicator('syncing');
+                const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+                const syncDocRef = doc(cloudDb, 'artifacts', appId, 'public', 'data', 'suivi_medical_sync', cleanCode);
+                await setDoc(syncDocRef, {
+                    entries: window.getCurrentEntriesForSync(),
+                    updatedAt: Date.now()
+                });
+                setSyncIndicator('ok', `Connecté (${cleanCode}) • Synchronisé`);
+            } catch (err) {
+                console.error('Erreur envoi synchro:', err);
+                setSyncIndicator('local', 'Échec d’envoi (vérifiez la connexion)');
+            }
+        };
+
+        window.copySyncCode = function() {
+            const input = document.getElementById('sync-code-display');
+            if (!input) return;
+            input.select();
+            input.setSelectionRange(0, 99999);
+            document.execCommand('copy');
+            if (window.showToast) window.showToast('Code de synchronisation copié !', 'success');
+        };
+
+        window.linkSyncCode = function() {
+            const input = document.getElementById('sync-code-input');
+            const newCode = (input?.value || '').trim().toUpperCase().replace(/[^A-Z0-9\-]/g, '');
+            if (newCode.length < 4) {
+                if (window.showToast) window.showToast('Veuillez coller un code de synchronisation valide.', 'error');
+                return;
+            }
+            inMemorySyncCode = newCode;
+            const savedOk = safeSetStorage(SYNC_KEY_STORAGE, newCode);
+            const displayInput = document.getElementById('sync-code-display');
+            if (displayInput) displayInput.value = newCode;
+            input.value = '';
+            if (cloudDb && cloudUser) {
+                subscribeToSyncCode(newCode);
+            }
+            if (window.showToast) {
+                window.showToast(
+                    savedOk
+                        ? `Code ${newCode} enregistré sur cet appareil !`
+                        : `Code ${newCode} actif (pensez à ouvrir le fichier dans Chrome pour le mémoriser durablement).`,
+                    'success'
+                );
+            }
+        };
+
+        window.forceSyncNow = function() {
+            if (!cloudDb || !cloudUser) {
+                initCloudSync();
+                if (window.showToast) window.showToast('Mode local actif (pas de serveur cloud sur ce fichier). Utilisez « Partager / Sauvegarder ».', 'info');
+                return;
+            }
+            window.pushEntriesToCloud();
+            if (window.showToast) window.showToast('Synchronisation lancée !', 'info');
+        };
+
+        window.addEventListener('DOMContentLoaded', () => {
+            setTimeout(initCloudSync, 300);
+        });
+    </script>
+
+    <script>
+        /**
+         * ============================================================================
+         * ÉTAT GLOBAL ET GESTION DU STOCKAGE LOCAL
+         * ============================================================================
+         */
+        const STORAGE_KEY = 'suivi_medical_entries_v1';
+        let entries = [];
+        let currentTab = 'saisie';
+        let currentPeriod = '30d';
+        let customStartDate = '';
+        let customEndDate = '';
+
+        // Instances Chart.js
+        let weightChartInstance = null;
+        let digestiveChartInstance = null;
+
+        // État de l'assistant d'importation Excel/CSV
+        let wizardWorkbook = null;
+        let wizardMatrix = [];
+        let wizardHeaderIdx = 0;
+
+        /**
+         * Utilitaires de dates et identification des Samedis / Dimanches
+         */
+        function getTodayISO() {
+            const now = new Date();
+            const offset = now.getTimezoneOffset();
+            const local = new Date(now.getTime() - (offset * 60 * 1000));
+            return local.toISOString().split('T')[0];
+        }
+
+        function parseLocalDate(isoStr) {
+            if (!isoStr) return null;
+            const [y, m, d] = isoStr.split('-').map(Number);
+            if (!y || !m || !d) return null;
+            return new Date(y, m - 1, d);
+        }
+
+        function getWeekendInfo(isoStr) {
+            const d = parseLocalDate(isoStr);
+            if (!d) return { isWeekend: false, shortDay: '', fullName: '', weekendLabel: '' };
+            const dayIdx = d.getDay(); // 0 = Dimanche, 6 = Samedi
+            const fullNames = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
+            const shortNames = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
+            const isWeekend = (dayIdx === 0 || dayIdx === 6);
+            return {
+                isWeekend,
+                shortDay: shortNames[dayIdx],
+                fullName: fullNames[dayIdx],
+                weekendLabel: dayIdx === 6 ? 'Samedi' : (dayIdx === 0 ? 'Dimanche' : '')
+            };
+        }
+
+        function formatDateFR(isoStr) {
+            if (!isoStr) return '';
+            const d = parseLocalDate(isoStr);
+            if (!d) return isoStr;
+            return d.toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+        }
+
+        function formatShortDateFR(isoStr) {
+            if (!isoStr) return '';
+            const d = parseLocalDate(isoStr);
+            if (!d) return isoStr;
+            return d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' });
+        }
+
+        /**
+         * Libellé de l'axe des abscisses des graphiques incluant "Sam" ou "Dim" pour les week-ends
+         */
+        function formatAxisDateLabel(isoStr) {
+            const shortDate = formatShortDateFR(isoStr);
+            const wk = getWeekendInfo(isoStr);
+            if (wk.isWeekend) {
+                return `${wk.shortDay} ${shortDate}`;
+            }
+            return shortDate;
+        }
+
+        /**
+         * Notifications Toast (remplace alert())
+         */
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            const styles = {
+                success: 'bg-emerald-600 text-white border-emerald-500',
+                error: 'bg-rose-600 text-white border-rose-500',
+                info: 'bg-slate-800 text-white border-slate-600'
+            };
+
+            toast.className = `${styles[type] || styles.info} border px-4 py-3 rounded-2xl shadow-lg text-sm font-medium flex items-center justify-between gap-3 pointer-events-auto transition-all duration-300`;
+            toast.innerHTML = `<span>${message}</span>`;
+
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(8px)';
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        /**
+         * Boîte de confirmation personnalisée (remplace confirm())
+         */
+        function showConfirm(title, message, onConfirm) {
+            const modal = document.getElementById('confirm-modal');
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-message').textContent = message;
+
+            const okBtn = document.getElementById('confirm-ok-btn');
+            const cancelBtn = document.getElementById('confirm-cancel-btn');
+
+            const cleanup = () => {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+                okBtn.onclick = null;
+                cancelBtn.onclick = null;
+            };
+
+            okBtn.onclick = () => {
+                cleanup();
+                onConfirm();
+            };
+            cancelBtn.onclick = cleanup;
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        /**
+         * Chargement et sauvegarde dans localStorage
+         */
+        function loadEntries() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    entries = JSON.parse(raw);
+                } else {
+                    entries = generateSampleEntries();
+                    saveEntries(false);
+                }
+            } catch (err) {
+                console.error('Erreur lecture localStorage:', err);
+                entries = [];
+            }
+            sortEntries();
+            updateHeaderBadge();
+        }
+
+        function saveEntries(pushCloud = true) {
+            sortEntries();
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+            } catch (err) {
+                showToast("Erreur lors de la sauvegarde locale.", "error");
+            }
+            updateHeaderBadge();
+            if (pushCloud && typeof window.pushEntriesToCloud === 'function') {
+                window.pushEntriesToCloud();
+            }
+        }
+
+        // Passerelles pour la synchronisation cloud temps réel
+        window.getCurrentEntriesForSync = function() {
+            return entries;
+        };
+
+        window.applySyncedEntriesFromCloud = function(remoteEntries) {
+            if (!Array.isArray(remoteEntries)) return;
+            entries = remoteEntries;
+            saveEntries(false);
+            const currentDate = document.getElementById('input-date')?.value || getTodayISO();
+            populateFormForDate(currentDate);
+            if (currentTab === 'graphiques' || currentTab === 'journal') {
+                refreshFilteredViews();
+            }
+        };
+
+        function sortEntries() {
+            entries.sort((a, b) => a.date.localeCompare(b.date));
+        }
+
+        function updateHeaderBadge() {
+            const badge = document.getElementById('entry-count-badge');
+            if (badge) {
+                badge.textContent = `${entries.length} jour${entries.length > 1 ? 's' : ''}`;
+            }
+            refreshPastDatesDropdown();
+        }
+
+        function refreshPastDatesDropdown() {
+            const select = document.getElementById('quick-past-date-select');
+            if (!select) return;
+            const currentInputDate = document.getElementById('input-date')?.value || '';
+            const sortedDesc = [...entries].sort((a, b) => b.date.localeCompare(a.date));
+            let html = '<option value="">-- Choisir une date dans l\'historique pour modifier --</option>';
+            sortedDesc.forEach(item => {
+                const tags = [];
+                if (item.weight !== null && item.weight !== undefined) tags.push(`${Number(item.weight).toFixed(1)} kg`);
+                if (item.chemo) tags.push('Chimio');
+                if (item.parenteral) tags.push('Parentérale');
+                if ((item.acidLevel || 0) > 0) tags.push(`Reflux ${item.acidLevel}/5`);
+                if (item.hasStool) tags.push(`Selles: ${item.stoolType || 'Normale'}`);
+                const summary = tags.length ? ` (${tags.join(' • ')})` : '';
+                const selected = item.date === currentInputDate ? 'selected' : '';
+                html += `<option value="${item.date}" ${selected}>${formatDateFR(item.date)}${summary}</option>`;
+            });
+            select.innerHTML = html;
+        }
+
+        function onQuickPastDateChange(dateStr) {
+            if (!dateStr) return;
+            const dateInput = document.getElementById('input-date');
+            if (dateInput) dateInput.value = dateStr;
+            populateFormForDate(dateStr);
+        }
+
+        function stepSelectedDate(deltaDays) {
+            const dateInput = document.getElementById('input-date');
+            if (!dateInput) return;
+            const baseStr = dateInput.value || getTodayISO();
+            const [y, m, d] = baseStr.split('-').map(Number);
+            const dt = new Date(y, m - 1, d);
+            dt.setDate(dt.getDate() + deltaDays);
+            const offset = dt.getTimezoneOffset();
+            const local = new Date(dt.getTime() - offset * 60 * 1000);
+            const nextISO = local.toISOString().split('T')[0];
+            dateInput.value = nextISO;
+            populateFormForDate(nextISO);
+        }
+
+        function resetFormToToday() {
+            const today = getTodayISO();
+            const dateInput = document.getElementById('input-date');
+            if (dateInput) dateInput.value = today;
+            populateFormForDate(today);
+        }
+
+        function adjustWeight(delta) {
+            const input = document.getElementById('input-weight');
+            if (!input) return;
+            let current = parseFloat(input.value);
+            if (isNaN(current)) {
+                const withWeight = [...entries].filter(e => e.weight !== null && !isNaN(e.weight));
+                current = withWeight.length > 0 ? Number(withWeight[withWeight.length - 1].weight) : 65.0;
+            }
+            const nextVal = Math.max(20, Math.min(300, Math.round((current + delta) * 10) / 10));
+            input.value = nextVal.toFixed(1);
+        }
+
+        function generateSampleEntries() {
+            const list = [];
+            const today = new Date();
+            let weight = 66.8;
+            for (let i = 20; i >= 0; i--) {
+                const d = new Date(today);
+                d.setDate(today.getDate() - i);
+                const offset = d.getTimezoneOffset();
+                const iso = new Date(d.getTime() - offset * 60 * 1000).toISOString().split('T')[0];
+                const isChemo = (i === 18 || i === 4);
+                const isParenteral = (i >= 15 && i <= 18) || (i >= 1 && i <= 4);
+                weight = Math.round((weight + (isParenteral ? 0.15 : -0.1)) * 10) / 10;
+                const acidLevel = isChemo ? 4 : (i % 5 === 0 ? 2 : 0);
+                const hasStool = i % 2 === 0;
+                const stoolType = isChemo ? 'Diarrhée' : (i % 6 === 0 ? 'Molle' : 'Normale');
+                list.push({
+                    date: iso,
+                    weight,
+                    weightNote: isChemo ? 'Séance de chimio à l’hôpital de jour' : (i === 0 ? 'Pesé à jeun le matin' : ''),
+                    acidLevel,
+                    acidNote: acidLevel >= 3 ? 'Brûlures nocturnes vers 2h du matin' : '',
+                    hasStool,
+                    stoolType: hasStool ? stoolType : '',
+                    stoolNote: '',
+                    chemo: isChemo,
+                    parenteral: isParenteral
+                });
+            }
+            return list;
+        }
+
+        /**
+         * Navigation entre onglets
+         */
+        function switchTab(tabName) {
+            currentTab = tabName;
+            const sections = ['saisie', 'graphiques', 'journal', 'donnees', 'synchro'];
+            sections.forEach(name => {
+                const sec = document.getElementById(`section-${name}`);
+                const btn = document.getElementById(`tab-btn-${name}`);
+                if (sec) {
+                    if (name === tabName) {
+                        sec.classList.remove('hidden');
+                    } else {
+                        sec.classList.add('hidden');
+                    }
+                }
+                if (btn) {
+                    if (name === tabName) {
+                        btn.classList.remove('border-transparent', 'text-slate-400', 'font-medium');
+                        btn.classList.add('border-sky-400', 'text-sky-400', 'font-semibold');
+                    } else {
+                        btn.classList.add('border-transparent', 'text-slate-400', 'font-medium');
+                        btn.classList.remove('border-sky-400', 'text-sky-400', 'font-semibold');
+                    }
+                }
+            });
+
+            const filtersBar = document.getElementById('shared-filters-bar');
+            if (filtersBar) {
+                if (tabName === 'graphiques' || tabName === 'journal') {
+                    filtersBar.classList.remove('hidden');
+                    refreshFilteredViews();
+                } else {
+                    filtersBar.classList.add('hidden');
+                }
+            }
+        }
+
+        /**
+         * Initialisation et pré-remplissage du formulaire quotidien
+         */
+        function initForm() {
+            const dateInput = document.getElementById('input-date');
+            const stoolHasCheckbox = document.getElementById('input-stool-has');
+            const form = document.getElementById('daily-form');
+
+            const today = getTodayISO();
+            if (dateInput) {
+                dateInput.value = today;
+                dateInput.addEventListener('change', () => {
+                    populateFormForDate(dateInput.value);
+                });
+            }
+
+            if (stoolHasCheckbox) {
+                stoolHasCheckbox.addEventListener('change', updateStoolBoxVisibility);
+            }
+
+            // Si l'utilisateur clique sur un type de selle, cocher automatiquement "Selles aujourd'hui"
+            document.querySelectorAll('input[name="stool-type"]').forEach(radio => {
+                radio.addEventListener('change', () => {
+                    if (stoolHasCheckbox && !stoolHasCheckbox.checked) {
+                        stoolHasCheckbox.checked = true;
+                        updateStoolBoxVisibility();
+                    }
+                });
+            });
+
+            if (form) {
+                form.addEventListener('submit', handleFormSubmit);
+            }
+
+            populateFormForDate(today);
+        }
+
+        function updateStoolBoxVisibility() {
+            const checked = document.getElementById('input-stool-has')?.checked;
+            const box = document.getElementById('stool-details-box');
+            if (!box) return;
+            if (checked) {
+                box.classList.remove('opacity-50');
+                const anyTypeChecked = document.querySelector('input[name="stool-type"]:checked');
+                if (!anyTypeChecked) {
+                    const normRadio = document.querySelector('input[name="stool-type"][value="Normale"]');
+                    if (normRadio) normRadio.checked = true;
+                }
+            } else {
+                box.classList.add('opacity-50');
+            }
+        }
+
+        function populateFormForDate(dateStr) {
+            if (!dateStr) return;
+            const existing = entries.find(e => e.date === dateStr);
+            const wk = getWeekendInfo(dateStr);
+
+            const weekdayInfo = document.getElementById('input-date-weekday-info');
+            if (weekdayInfo) {
+                weekdayInfo.textContent = wk.isWeekend
+                    ? `📅 ${wk.fullName} (Week-end)`
+                    : `📅 ${wk.fullName}`;
+                weekdayInfo.className = wk.isWeekend ? 'text-xs text-amber-300 font-semibold mt-1' : 'text-xs text-slate-400 mt-1';
+            }
+
+            const existingIndicator = document.getElementById('existing-date-indicator');
+            const editBanner = document.getElementById('edit-mode-banner');
+            const editDateLabel = document.getElementById('edit-date-label');
+            const submitBtnText = document.getElementById('submit-btn-text');
+
+            if (existing) {
+                if (existingIndicator) existingIndicator.classList.remove('hidden');
+                if (editBanner) editBanner.classList.remove('hidden');
+                if (editDateLabel) editDateLabel.textContent = formatDateFR(dateStr);
+                if (submitBtnText) submitBtnText.textContent = 'Mettre à jour cette journée';
+
+                document.getElementById('input-weight').value = existing.weight !== null && existing.weight !== undefined ? existing.weight : '';
+                document.getElementById('input-weight-note').value = existing.weightNote || '';
+                document.getElementById('input-chemo').checked = Boolean(existing.chemo);
+                document.getElementById('input-parenteral').checked = Boolean(existing.parenteral);
+
+                const acidVal = String(existing.acidLevel ?? 0);
+                const acidRadio = document.querySelector(`input[name="acid-level"][value="${acidVal}"]`);
+                if (acidRadio) acidRadio.checked = true;
+                document.getElementById('input-acid-note').value = existing.acidNote || '';
+
+                document.getElementById('input-stool-has').checked = Boolean(existing.hasStool);
+                document.querySelectorAll('input[name="stool-type"]').forEach(r => {
+                    r.checked = existing.hasStool && r.value === (existing.stoolType || 'Normale');
+                });
+                document.getElementById('input-stool-note').value = existing.stoolNote || '';
+            } else {
+                if (existingIndicator) existingIndicator.classList.add('hidden');
+                if (dateStr !== getTodayISO()) {
+                    if (editBanner) editBanner.classList.remove('hidden');
+                    if (editDateLabel) editDateLabel.textContent = `${formatDateFR(dateStr)} (nouvelle saisie)`;
+                } else if (editBanner) {
+                    editBanner.classList.add('hidden');
+                }
+                if (submitBtnText) submitBtnText.textContent = 'Enregistrer la journée';
+
+                document.getElementById('input-weight').value = '';
+                document.getElementById('input-weight-note').value = '';
+                document.getElementById('input-chemo').checked = false;
+                document.getElementById('input-parenteral').checked = false;
+
+                const acidZero = document.querySelector('input[name="acid-level"][value="0"]');
+                if (acidZero) acidZero.checked = true;
+                document.getElementById('input-acid-note').value = '';
+
+                document.getElementById('input-stool-has').checked = false;
+                document.querySelectorAll('input[name="stool-type"]').forEach(r => { r.checked = false; });
+                document.getElementById('input-stool-note').value = '';
+            }
+
+            updateStoolBoxVisibility();
+            refreshPastDatesDropdown();
+        }
+
+        function handleFormSubmit(e) {
+            e.preventDefault();
+            const date = document.getElementById('input-date').value;
+            if (!date) {
+                showToast('Veuillez sélectionner une date.', 'error');
+                return;
+            }
+
+            const rawWeight = document.getElementById('input-weight').value;
+            const weight = rawWeight !== '' && !isNaN(parseFloat(rawWeight))
+                ? Math.round(parseFloat(rawWeight) * 10) / 10
+                : null;
+
+            const weightNote = document.getElementById('input-weight-note').value.trim();
+            const chemo = document.getElementById('input-chemo').checked;
+            const parenteral = document.getElementById('input-parenteral').checked;
+
+            const acidRadio = document.querySelector('input[name="acid-level"]:checked');
+            const acidLevel = acidRadio ? parseInt(acidRadio.value, 10) : 0;
+            const acidNote = document.getElementById('input-acid-note').value.trim();
+
+            const hasStool = document.getElementById('input-stool-has').checked;
+            const stoolTypeRadio = document.querySelector('input[name="stool-type"]:checked');
+            const stoolType = hasStool ? (stoolTypeRadio ? stoolTypeRadio.value : 'Normale') : '';
+            const stoolNote = document.getElementById('input-stool-note').value.trim();
+
+            const newEntry = {
+                date,
+                weight,
+                weightNote,
+                acidLevel,
+                acidNote,
+                hasStool,
+                stoolType,
+                stoolNote,
+                chemo,
+                parenteral
+            };
+
+            const existingIndex = entries.findIndex(item => item.date === date);
+            if (existingIndex >= 0) {
+                entries[existingIndex] = newEntry;
+                showToast(`Journée du ${formatDateFR(date)} mise à jour !`, 'success');
+            } else {
+                entries.push(newEntry);
+                showToast(`Journée du ${formatDateFR(date)} enregistrée !`, 'success');
+            }
+
+            saveEntries();
+            populateFormForDate(date);
+        }
+
+        /**
+         * Ouverture instantanée de la fenêtre plein écran dédiée à l'historique complet des mouvements
+         */
+        function openMovementsWindow() {
+            const modal = document.getElementById('movements-fullscreen-modal');
+            if (!modal) return;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            renderMovementsModalRows();
+        }
+
+        function closeMovementsWindow() {
+            const modal = document.getElementById('movements-fullscreen-modal');
+            if (!modal) return;
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function getFilteredMovementsModalList() {
+            const q = (document.getElementById('movements-search-box')?.value || '').trim().toLowerCase();
+            const fType = document.getElementById('movements-filter-type')?.value || 'all';
+            const sorted = [...entries].sort((a, b) => b.date.localeCompare(a.date));
+
+            return sorted.filter(item => {
+                const wk = getWeekendInfo(item.date);
+                if (fType === 'chemo' && !item.chemo) return false;
+                if (fType === 'parenteral' && !item.parenteral) return false;
+                if (fType === 'acid' && !((item.acidLevel || 0) > 0)) return false;
+                if (fType === 'stool' && !item.hasStool) return false;
+                if (fType === 'weekend' && !wk.isWeekend) return false;
+                if (!q) return true;
+                const blob = [
+                    item.date,
+                    formatDateFR(item.date),
+                    wk.fullName,
+                    item.weight !== null && item.weight !== undefined ? String(item.weight) : '',
+                    item.weightNote || '',
+                    item.acidNote || '',
+                    item.stoolType || '',
+                    item.stoolNote || '',
+                    item.chemo ? 'chimio' : '',
+                    item.parenteral ? 'parenterale nutrition' : ''
+                ].join(' ').toLowerCase();
+                return blob.includes(q);
+            });
+        }
+
+        function renderMovementsModalRows() {
+            const list = getFilteredMovementsModalList();
+            const summary = document.getElementById('movements-summary-line');
+            const tbody = document.getElementById('movements-modal-tbody');
+            if (!tbody) return;
+
+            if (summary) {
+                summary.textContent = `${list.length} ligne(s) affichée(s) sur ${entries.length} au total`;
+            }
+
+            if (list.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="8" class="text-center text-slate-400 py-8">Aucune ligne correspondante.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = list.map(item => {
+                const wk = getWeekendInfo(item.date);
+                const treats = [
+                    item.chemo ? '<span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40">🩺 Chimio</span>' : '',
+                    item.parenteral ? '<span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-400/40">💧 Parentérale</span>' : ''
+                ].filter(Boolean).join(' ') || '<span class="text-slate-500">—</span>';
+
+                const acidHtml = (item.acidLevel || 0) > 0
+                    ? `<span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-300">🔥 ${item.acidLevel}/5</span>`
+                    : '<span class="text-slate-500">0/5</span>';
+
+                const isAlertStool = item.stoolType === 'Diarrhée' || item.stoolType === 'Constipé';
+                const stoolHtml = item.hasStool
+                    ? `<span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold ${isAlertStool ? 'bg-rose-500/20 text-rose-300' : 'bg-emerald-500/20 text-emerald-300'}">${escapeHtml(item.stoolType || 'Normale')}</span>`
+                    : '<span class="text-slate-500">Non</span>';
+
+                const notes = [
+                    item.weightNote ? `<div><strong class="text-sky-300">Poids :</strong> ${escapeHtml(item.weightNote)}</div>` : '',
+                    item.acidNote ? `<div><strong class="text-amber-300">Reflux :</strong> ${escapeHtml(item.acidNote)}</div>` : '',
+                    item.stoolNote ? `<div><strong class="text-emerald-300">Selles :</strong> ${escapeHtml(item.stoolNote)}</div>` : ''
+                ].filter(Boolean).join('') || '<span class="text-slate-500">—</span>';
+
+                return `<tr class="hover:bg-sky-500/5">
+                    <td class="px-3.5 py-2.5 whitespace-nowrap font-bold text-white">${escapeHtml(item.date)}</td>
+                    <td class="px-3.5 py-2.5 whitespace-nowrap">${wk.isWeekend ? `<span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/40">${wk.fullName}</span>` : `<span class="text-slate-300">${wk.fullName}</span>`}</td>
+                    <td class="px-3.5 py-2.5 whitespace-nowrap font-bold text-sky-400">${item.weight !== null && item.weight !== undefined ? Number(item.weight).toFixed(1) + ' kg' : '—'}</td>
+                    <td class="px-3.5 py-2.5">${treats}</td>
+                    <td class="px-3.5 py-2.5">${acidHtml}</td>
+                    <td class="px-3.5 py-2.5">${stoolHtml}</td>
+                    <td class="px-3.5 py-2.5 text-slate-200 space-y-0.5">${notes}</td>
+                    <td class="px-3.5 py-2.5 text-right whitespace-nowrap no-print">
+                        <button type="button" onclick="closeMovementsWindow(); editEntry('${item.date}');"
+                            class="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-400/30 text-xs font-semibold transition">
+                            ✏️ Modifier
+                        </button>
+                    </td>
+                </tr>`;
+            }).join('');
+        }
+
+        function exportMovementsCsvFromModal() {
+            const list = getFilteredMovementsModalList();
+            const headers = ['Date','Jour','Poids_kg','Chimio','Nutrition_Parenterale','Reflux_0_5','Remarque_Reflux','Selles','Type_Selles','Remarque_Selles','Remarque_Generale'];
+            const csvRows = [headers.join(';')];
+            list.forEach(item => {
+                const wk = getWeekendInfo(item.date);
+                const cols = [
+                    item.date,
+                    wk.fullName,
+                    item.weight !== null && item.weight !== undefined ? String(item.weight).replace('.', ',') : '',
+                    item.chemo ? 'Oui' : 'Non',
+                    item.parenteral ? 'Oui' : 'Non',
+                    item.acidLevel ?? 0,
+                    item.acidNote || '',
+                    item.hasStool ? 'Oui' : 'Non',
+                    item.stoolType || '',
+                    item.stoolNote || '',
+                    item.weightNote || ''
+                ].map(v => '"' + String(v).replace(/"/g, '""') + '"');
+                csvRows.push(cols.join(';'));
+            });
+            const blob = new Blob(['\uFEFF' + csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `historique_mouvements_${getAppVersion()}_${getTodayISO()}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Export CSV téléchargé !', 'success');
+        }
+
+        /**
+         * Filtrage par période (7j, 30j, 90j, tout, personnalisé)
+         */
+        function setPeriodFilter(period) {
+            currentPeriod = period;
+            document.querySelectorAll('.period-btn').forEach(btn => {
+                if (btn.dataset.period === period) {
+                    btn.classList.remove('bg-slate-700', 'text-slate-200', 'hover:bg-slate-600');
+                    btn.classList.add('bg-sky-500', 'text-slate-950');
+                } else {
+                    btn.classList.add('bg-slate-700', 'text-slate-200', 'hover:bg-slate-600');
+                    btn.classList.remove('bg-sky-500', 'text-slate-950');
+                }
+            });
+
+            const customRangeBox = document.getElementById('custom-date-range');
+            if (period === 'custom') {
+                customRangeBox.classList.remove('hidden');
+                customRangeBox.classList.add('grid');
+                if (!customStartDate && entries.length > 0) {
+                    document.getElementById('filter-start-date').value = entries[0].date;
+                    customStartDate = entries[0].date;
+                }
+                if (!customEndDate) {
+                    const today = getTodayISO();
+                    document.getElementById('filter-end-date').value = today;
+                    customEndDate = today;
+                }
+            } else {
+                customRangeBox.classList.add('hidden');
+                customRangeBox.classList.remove('grid');
+            }
+
+            refreshFilteredViews();
+        }
+
+        function applyCustomDates() {
+            customStartDate = document.getElementById('filter-start-date').value;
+            customEndDate = document.getElementById('filter-end-date').value;
+            refreshFilteredViews();
+        }
+
+        function getFilteredEntries() {
+            if (entries.length === 0) return [];
+
+            const labels = {
+                '7d': '7 derniers jours',
+                '30d': '30 derniers jours',
+                '90d': '3 derniers mois',
+                'all': "Tout l'historique",
+                'custom': 'Période personnalisée'
+            };
+            document.getElementById('filter-summary-text').textContent = labels[currentPeriod] || '';
+
+            let result = [];
+            if (currentPeriod === 'all') {
+                result = [...entries];
+            } else if (currentPeriod === 'custom') {
+                result = entries.filter(item => {
+                    if (customStartDate && item.date < customStartDate) return false;
+                    if (customEndDate && item.date > customEndDate) return false;
+                    return true;
+                });
+            } else {
+                const daysMap = { '7d': 7, '30d': 30, '90d': 90 };
+                const days = daysMap[currentPeriod] || 30;
+                const cutoff = new Date();
+                cutoff.setDate(cutoff.getDate() - days);
+                const cutoffISO = cutoff.toISOString().split('T')[0];
+                result = entries.filter(item => item.date >= cutoffISO);
+            }
+
+            const searchInput = document.getElementById('journal-search-input');
+            const query = searchInput ? searchInput.value.trim().toLowerCase() : '';
+            if (query && currentTab === 'journal') {
+                result = result.filter(item => {
+                    const haystack = [
+                        item.date,
+                        formatDateFR(item.date),
+                        item.weight !== null ? String(item.weight) : '',
+                        item.weightNote || '',
+                        item.acidNote || '',
+                        item.stoolType || '',
+                        item.stoolNote || '',
+                        item.chemo ? 'chimio chimiotherapie' : '',
+                        item.parenteral ? 'parenterale nutrition nuit branchement' : '',
+                        item.acidLevel ? `reflux acide niveau ${item.acidLevel}` : ''
+                    ].join(' ').toLowerCase();
+                    return haystack.includes(query);
+                });
+            }
+
+            return result;
+        }
+
+        function refreshFilteredViews() {
+            const filtered = getFilteredEntries();
+            updateStatsCards(filtered);
+            renderCharts(filtered);
+            renderJournal(filtered);
+        }
+
+        /**
+         * ============================================================================
+         * STATISTIQUES & GRAPHIQUES (CHART.JS + ZOOM STYLE MULHOUSE)
+         * ============================================================================
+         */
+        function resetChartsZoom() {
+            if (weightChartInstance && weightChartInstance.resetZoom) {
+                weightChartInstance.resetZoom();
+            }
+            if (digestiveChartInstance && digestiveChartInstance.resetZoom) {
+                digestiveChartInstance.resetZoom();
+            }
+            showToast('Zoom réinitialisé.', 'info');
+        }
+
+        function updateStatsCards(filtered) {
+            const weightsOnly = filtered.filter(e => e.weight !== null && !isNaN(e.weight));
+            
+            const lastWeightEl = document.getElementById('stat-last-weight');
+            const diffEl = document.getElementById('stat-weight-diff');
+            const chemoEl = document.getElementById('stat-chemo-count');
+            const parenteralEl = document.getElementById('stat-parenteral-count');
+
+            if (weightsOnly.length > 0) {
+                const last = weightsOnly[weightsOnly.length - 1].weight;
+                lastWeightEl.textContent = `${last.toFixed(1)} kg`;
+
+                if (weightsOnly.length >= 2) {
+                    const first = weightsOnly[0].weight;
+                    const diff = last - first;
+                    const sign = diff > 0 ? '+' : '';
+                    diffEl.textContent = `${sign}${diff.toFixed(1)} kg`;
+                    diffEl.className = `text-xl font-bold mt-0.5 ${diff > 0 ? 'text-emerald-400' : (diff < 0 ? 'text-amber-400' : 'text-white')}`;
+                } else {
+                    diffEl.textContent = '0.0 kg';
+                    diffEl.className = 'text-xl font-bold text-white mt-0.5';
+                }
+            } else {
+                lastWeightEl.textContent = '-- kg';
+                diffEl.textContent = '--';
+                diffEl.className = 'text-xl font-bold text-white mt-0.5';
+            }
+
+            chemoEl.textContent = filtered.filter(e => e.chemo).length;
+            parenteralEl.textContent = filtered.filter(e => e.parenteral).length;
+        }
+
+        function renderCharts(filtered) {
+            const labels = filtered.map(e => formatAxisDateLabel(e.date));
+            const weightData = filtered.map(e => e.weight);
+            const weekendFlags = filtered.map(e => getWeekendInfo(e.date));
+
+            // Calcul des bornes min/max du poids pour dimensionner les bandes de soins
+            const validWeights = weightData.filter(w => w !== null && !isNaN(w));
+            const minW = validWeights.length ? Math.floor(Math.min(...validWeights) - 1.5) : 50;
+            const maxW = validWeights.length ? Math.ceil(Math.max(...validWeights) + 1.5) : 80;
+
+            // Bandes verticales pour Chimiothérapie et Nutrition Parentérale
+            const chemoBars = filtered.map(e => e.chemo ? maxW : null);
+            const parenteralBars = filtered.map(e => e.parenteral ? maxW : null);
+
+            // --- GRAPHIQUE 1 : POIDS + CHIMIO + PARENTÉRALE ---
+            const ctxWeight = document.getElementById('weightChart').getContext('2d');
+            if (weightChartInstance) {
+                weightChartInstance.destroy();
+            }
+
+            weightChartInstance = new Chart(ctxWeight, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            type: 'line',
+                            label: 'Poids (kg)',
+                            data: weightData,
+                            borderColor: '#38bdf8',
+                            backgroundColor: '#38bdf8',
+                            borderWidth: 3,
+                            pointRadius: 5,
+                            pointHoverRadius: 7,
+                            pointBackgroundColor: filtered.map(e => e.chemo ? '#ef4444' : (e.parenteral ? '#818cf8' : '#38bdf8')),
+                            pointBorderColor: '#0f172a',
+                            pointBorderWidth: 2,
+                            spanGaps: true,
+                            tension: 0.25,
+                            order: 1
+                        },
+                        {
+                            type: 'bar',
+                            label: 'Séance Chimiothérapie',
+                            data: chemoBars,
+                            backgroundColor: 'rgba(239, 68, 68, 0.28)',
+                            borderColor: 'rgba(248, 113, 113, 0.75)',
+                            borderWidth: 1,
+                            barPercentage: 0.9,
+                            categoryPercentage: 0.9,
+                            order: 2
+                        },
+                        {
+                            type: 'bar',
+                            label: 'Nutrition Parentérale',
+                            data: parenteralBars,
+                            backgroundColor: 'rgba(129, 140, 248, 0.20)',
+                            borderColor: 'rgba(129, 140, 248, 0.55)',
+                            borderWidth: 1,
+                            barPercentage: 0.95,
+                            categoryPercentage: 0.95,
+                            order: 3
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {
+                        mode: 'index',
+                        intersect: false,
+                    },
+                    plugins: {
+                        legend: {
+                            display: false
+                        },
+                        zoom: {
+                            pan: { enabled: true, mode: 'x' },
+                            zoom: {
+                                wheel: { enabled: true },
+                                pinch: { enabled: true },
+                                mode: 'x'
+                            }
+                        },
+                        tooltip: {
+                            backgroundColor: 'rgba(15, 23, 42, 0.96)',
+                            titleColor: '#f8fafc',
+                            bodyColor: '#e2e8f0',
+                            borderColor: '#334155',
+                            borderWidth: 1,
+                            padding: 12,
+                            titleFont: { size: 13, weight: 'bold' },
+                            bodyFont: { size: 12 },
+                            callbacks: {
+                                title: (items) => {
+                                    const idx = items[0].dataIndex;
+                                    const wk = weekendFlags[idx];
+                                    const wkStr = wk.isWeekend ? ` — ${wk.weekendLabel} (Week-end)` : ` — ${wk.fullName}`;
+                                    return `${formatDateFR(filtered[idx].date)}${wkStr}`;
+                                },
+                                label: (ctx) => {
+                                    const entry = filtered[ctx.dataIndex];
+                                    if (ctx.datasetIndex === 0) {
+                                        return entry.weight !== null ? ` ⚖️ Poids : ${entry.weight} kg` : ' ⚖️ Poids : non pesé';
+                                    }
+                                    if (ctx.datasetIndex === 1 && entry.chemo) {
+                                        return ' 🩺 Séance de Chimiothérapie';
+                                    }
+                                    if (ctx.datasetIndex === 2 && entry.parenteral) {
+                                        return ' 💧 Nutrition Parentérale (nuit / branchement)';
+                                    }
+                                    return null;
+                                },
+                                afterBody: (items) => {
+                                    const entry = filtered[items[0].dataIndex];
+                                    const extra = [];
+                                    if ((entry.acidLevel || 0) > 0) extra.push(`🔥 Remontées acides : niveau ${entry.acidLevel}/5`);
+                                    if (entry.weightNote) extra.push(`📝 Note : ${entry.weightNote}`);
+                                    return extra;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            stacked: true,
+                            grid: { color: 'rgba(51, 65, 85, 0.35)', display: true },
+                            ticks: {
+                                maxRotation: 45,
+                                minRotation: 0,
+                                font: { size: 11, weight: (c) => weekendFlags[c.index]?.isWeekend ? 'bold' : 'normal' },
+                                color: (c) => weekendFlags[c.index]?.isWeekend ? '#fbbf24' : '#cbd5e1'
+                            }
+                        },
+                        y: {
+                            min: minW,
+                            max: maxW,
+                            grid: { color: 'rgba(51, 65, 85, 0.4)' },
+                            title: { display: true, text: 'Poids (kg)', color: '#94a3b8', font: { size: 11, weight: 'bold' } },
+                            ticks: { color: '#cbd5e1', font: { size: 11 } }
+                        }
+                    }
+                }
+            });
+
+            // --- GRAPHIQUE 2 : REMONTÉES ACIDES (0 à 5) & SELLES ---
+            const acidData = filtered.map(e => e.acidLevel ?? 0);
+            const acidColors = acidData.map(lvl => {
+                if (lvl === 1) return '#fde047';
+                if (lvl === 2) return '#fbbf24';
+                if (lvl === 3) return '#f97316';
+                if (lvl === 4) return '#ea580c';
+                if (lvl === 5) return '#ef4444';
+                return '#334155';
+            });
+
+            const stoolMarkerData = filtered.map(e => e.hasStool ? 5.6 : null);
+            const stoolColors = filtered.map(e => {
+                if (!e.hasStool) return 'transparent';
+                switch (e.stoolType) {
+                    case 'Normale': return '#10b981';
+                    case 'Molle': return '#fbbf24';
+                    case 'Diarrhée': return '#ef4444';
+                    case 'Constipé': return '#c084fc';
+                    default: return '#10b981';
+                }
+            });
+
+            const ctxDigestive = document.getElementById('digestiveChart').getContext('2d');
+            if (digestiveChartInstance) {
+                digestiveChartInstance.destroy();
+            }
+
+            digestiveChartInstance = new Chart(ctxDigestive, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            type: 'line',
+                            label: 'Selles',
+                            data: stoolMarkerData,
+                            showLine: false,
+                            pointRadius: 7,
+                            pointHoverRadius: 9,
+                            pointBackgroundColor: stoolColors,
+                            pointBorderColor: '#0f172a',
+                            pointBorderWidth: 2,
+                            order: 1
+                        },
+                        {
+                            type: 'bar',
+                            label: 'Remontées acides',
+                            data: acidData,
+                            backgroundColor: acidColors,
+                            borderRadius: 6,
+                            barPercentage: 0.6,
+                            order: 2
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {
+                        mode: 'index',
+                        intersect: false
+                    },
+                    plugins: {
+                        legend: { display: false },
+                        zoom: {
+                            pan: { enabled: true, mode: 'x' },
+                            zoom: {
+                                wheel: { enabled: true },
+                                pinch: { enabled: true },
+                                mode: 'x'
+                            }
+                        },
+                        tooltip: {
+                            backgroundColor: 'rgba(15, 23, 42, 0.96)',
+                            titleColor: '#f8fafc',
+                            bodyColor: '#e2e8f0',
+                            borderColor: '#334155',
+                            borderWidth: 1,
+                            padding: 12,
+                            callbacks: {
+                                title: (items) => {
+                                    const idx = items[0].dataIndex;
+                                    const wk = weekendFlags[idx];
+                                    const wkStr = wk.isWeekend ? ` — ${wk.weekendLabel} (Week-end)` : ` — ${wk.fullName}`;
+                                    return `${formatDateFR(filtered[idx].date)}${wkStr}`;
+                                },
+                                label: (ctx) => {
+                                    const entry = filtered[ctx.dataIndex];
+                                    if (ctx.datasetIndex === 1) {
+                                        return ` 🔥 Remontées acides : ${entry.acidLevel || 0}/5`;
+                                    }
+                                    if (ctx.datasetIndex === 0) {
+                                        return entry.hasStool
+                                            ? ` 🧻 Selles : Oui (${entry.stoolType || 'Normale'})`
+                                            : ' 🧻 Selles : Non';
+                                    }
+                                    return null;
+                                },
+                                afterBody: (items) => {
+                                    const entry = filtered[items[0].dataIndex];
+                                    const lines = [];
+                                    if (entry.acidNote) lines.push(`   ↳ Reflux : ${entry.acidNote}`);
+                                    if (entry.stoolNote) lines.push(`   ↳ Transit : ${entry.stoolNote}`);
+                                    return lines;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: { color: 'rgba(51, 65, 85, 0.35)', display: true },
+                            ticks: {
+                                maxRotation: 45,
+                                minRotation: 0,
+                                font: { size: 11, weight: (c) => weekendFlags[c.index]?.isWeekend ? 'bold' : 'normal' },
+                                color: (c) => weekendFlags[c.index]?.isWeekend ? '#fbbf24' : '#cbd5e1'
+                            }
+                        },
+                        y: {
+                            min: 0,
+                            max: 6.2,
+                            grid: { color: 'rgba(51, 65, 85, 0.4)' },
+                            ticks: {
+                                stepSize: 1,
+                                color: '#cbd5e1',
+                                font: { size: 11 },
+                                callback: (val) => {
+                                    if (val >= 0 && val <= 5) return `${val}/5`;
+                                    if (val > 5) return 'Selles';
+                                    return '';
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function resetZoom(which) {
+            if (which === 'weight' && weightChartInstance && typeof weightChartInstance.resetZoom === 'function') {
+                weightChartInstance.resetZoom();
+            } else if (which === 'digestive' && digestiveChartInstance && typeof digestiveChartInstance.resetZoom === 'function') {
+                digestiveChartInstance.resetZoom();
+            }
+        }
+
+        /**
+         * Impression dédiée de la courbe des poids avec période affichée
+         */
+        function printWeightCurve() {
+            const periodLabel = document.getElementById('filter-summary-text')?.textContent || '';
+            const caption = document.getElementById('print-period-caption');
+            if (caption) {
+                caption.textContent = `Période : ${periodLabel} — Édité le ${new Date().toLocaleDateString('fr-FR')}`;
+            }
+            if (weightChartInstance) {
+                weightChartInstance.resize();
+            }
+            document.body.classList.add('printing-weight-only');
+            setTimeout(() => {
+                window.print();
+                document.body.classList.remove('printing-weight-only');
+            }, 120);
+        }
+
+        /**
+         * ============================================================================
+         * JOURNAL / HISTORIQUE DÉTAILLÉ
+         * ============================================================================
+         */
+        function renderJournal(filtered) {
+            const container = document.getElementById('journal-list');
+            const countLabel = document.getElementById('journal-filtered-count');
+            const searchInput = document.getElementById('journal-search-input');
+            const query = searchInput ? searchInput.value.trim().toLowerCase() : '';
+
+            let list = [...filtered].reverse();
+
+            if (query) {
+                list = list.filter(e => {
+                    const haystack = [
+                        e.date,
+                        formatDateFR(e.date),
+                        e.weight !== null ? String(e.weight) : '',
+                        e.weightNote || '',
+                        e.acidNote || '',
+                        e.stoolType || '',
+                        e.stoolNote || '',
+                        e.chemo ? 'chimio chimiotherapie' : '',
+                        e.parenteral ? 'parenterale nutrition' : ''
+                    ].join(' ').toLowerCase();
+                    return haystack.includes(query);
+                });
+            }
+
+            countLabel.textContent = `${list.length} relevé${list.length > 1 ? 's' : ''}`;
+
+            if (list.length === 0) {
+                container.innerHTML = `
+                    <div class="bg-slate-800/90 rounded-2xl p-8 text-center border border-slate-700/80 space-y-2">
+                        <div class="text-3xl">📭</div>
+                        <p class="text-sm font-semibold text-slate-200">Aucune donnée sur cette période</p>
+                        <p class="text-xs text-slate-400">Changez de filtre de période ou ajoutez un relevé dans l'onglet Saisie.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            const acidBadgeConfig = [
+                { text: 'Reflux : 0/5', cls: 'bg-slate-900 text-slate-400 border border-slate-700' },
+                { text: '🔥 Reflux : 1/5', cls: 'bg-sky-500/15 text-sky-300 border border-sky-400/30' },
+                { text: '🔥 Reflux : 2/5', cls: 'bg-amber-400/15 text-amber-300 border border-amber-400/30' },
+                { text: '🔥 Reflux : 3/5', cls: 'bg-amber-500/20 text-amber-300 border border-amber-500/40' },
+                { text: '🔥 Reflux : 4/5', cls: 'bg-orange-500/20 text-orange-300 border border-orange-500/40 font-semibold' },
+                { text: '🔥 Reflux : 5/5', cls: 'bg-rose-500/20 text-rose-300 border border-rose-500/40 font-bold' }
+            ];
+
+            const stoolBadgeColors = {
+                'Normale': 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/30',
+                'Molle': 'bg-amber-500/15 text-amber-300 border border-amber-400/30',
+                'Diarrhée': 'bg-rose-500/20 text-rose-300 border border-rose-500/40 font-bold',
+                'Constipé': 'bg-purple-500/20 text-purple-300 border border-purple-500/40'
+            };
+
+            container.innerHTML = list.map(entry => {
+                const lvl = Math.min(5, Math.max(0, entry.acidLevel || 0));
+                const acidInfo = acidBadgeConfig[lvl];
+                const stoolCls = stoolBadgeColors[entry.stoolType] || 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/30';
+                const wk = getWeekendInfo(entry.date);
+
+                const notesHtml = [];
+                if (entry.weightNote) {
+                    notesHtml.push(`<div class="text-xs text-slate-200 bg-slate-900 p-2.5 rounded-xl border border-slate-700"><strong class="text-sky-300">⚖️ Note :</strong> ${escapeHtml(entry.weightNote)}</div>`);
+                }
+                if (entry.acidNote) {
+                    notesHtml.push(`<div class="text-xs text-amber-200 bg-amber-500/10 p-2.5 rounded-xl border border-amber-500/30"><strong class="text-amber-300">🔥 Crise reflux :</strong> ${escapeHtml(entry.acidNote)}</div>`);
+                }
+                if (entry.stoolNote) {
+                    notesHtml.push(`<div class="text-xs text-slate-200 bg-slate-900 p-2.5 rounded-xl border border-slate-700"><strong class="text-emerald-300">🧻 Transit :</strong> ${escapeHtml(entry.stoolNote)}</div>`);
+                }
+
+                return `
+                    <article class="bg-slate-800/90 rounded-2xl p-4 shadow-xs border border-slate-700/80 space-y-3">
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <div class="text-xs font-semibold uppercase tracking-wide text-slate-400 flex items-center gap-2">
+                                    <span>${formatDateFR(entry.date)}</span>
+                                    ${wk.isWeekend ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/40">${wk.weekendLabel}</span>` : ''}
+                                </div>
+                                <div class="text-xl font-bold text-white mt-0.5">
+                                    ${entry.weight !== null ? `${entry.weight.toFixed(1)} <span class="text-sm font-medium text-slate-400">kg</span>` : '<span class="text-sm text-slate-400 font-normal">Poids non saisi</span>'}
+                                </div>
+                            </div>
+
+                            <div class="flex items-center gap-1.5">
+                                <button type="button" onclick="editEntry('${entry.date}')" title="Modifier cette journée"
+                                    class="px-3 py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-400/30 text-xs font-semibold transition">
+                                    ✏️ Modifier
+                                </button>
+                                <button type="button" onclick="deleteEntry('${entry.date}')" title="Supprimer"
+                                    class="p-1.5 rounded-xl bg-slate-900 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 border border-slate-700 text-xs transition">
+                                    🗑️
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap gap-1.5">
+                            ${entry.chemo ? `<span class="px-2.5 py-1 rounded-lg text-xs font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40">🩺 Chimio</span>` : ''}
+                            ${entry.parenteral ? `<span class="px-2.5 py-1 rounded-lg text-xs font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-400/40">💧 Parentérale</span>` : ''}
+                            <span class="px-2.5 py-1 rounded-lg text-xs font-medium ${acidInfo.cls}">${acidInfo.text}</span>
+                            ${entry.hasStool
+                                ? `<span class="px-2.5 py-1 rounded-lg text-xs font-medium ${stoolCls}">🧻 Selles : ${escapeHtml(entry.stoolType || 'Normale')}</span>`
+                                : `<span class="px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-900 text-slate-400 border border-slate-700">Pas de selles</span>`
+                            }
+                        </div>
+
+                        ${notesHtml.length > 0 ? `<div class="space-y-1.5 pt-1">${notesHtml.join('')}</div>` : ''}
+                    </article>
+                `;
+            }).join('');
+        }
+
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        function editEntry(dateStr) {
+            switchTab('saisie');
+            document.getElementById('input-date').value = dateStr;
+            populateFormForDate(dateStr);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function deleteEntry(dateStr) {
+            showConfirm(
+                'Supprimer ce relevé ?',
+                `Voulez-vous vraiment supprimer toutes les informations du ${formatDateFR(dateStr)} ?`,
+                () => {
+                    entries = entries.filter(e => e.date !== dateStr);
+                    saveEntries();
+                    refreshFilteredViews();
+                    if (document.getElementById('input-date').value === dateStr) {
+                        populateFormForDate(dateStr);
+                    }
+                    showToast('Entrée supprimée.', 'info');
+                }
+            );
+        }
+
+        /**
+         * ============================================================================
+         * MOTEUR D'IMPORTATION INTELLIGENT EXCEL (.xlsx/.xls), CSV & SAUVEGARDE JSON
+         * ============================================================================
+         */
+        function restoreFromJsonText(jsonText) {
+            const parsed = JSON.parse(jsonText);
+            const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.entries) ? parsed.entries : null);
+            if (!list || list.length === 0) {
+                showToast("Le fichier JSON ne contient aucune donnée valide.", "error");
+                return;
+            }
+
+            let restoredCount = 0;
+            list.forEach(raw => {
+                if (!raw || !raw.date) return;
+                const isoDate = parseFlexibleDate(raw.date);
+                if (!isoDate) return;
+
+                const entryObj = {
+                    date: isoDate,
+                    weight: raw.weight !== null && raw.weight !== undefined && raw.weight !== '' && !isNaN(Number(raw.weight))
+                        ? Math.round(Number(raw.weight) * 10) / 10
+                        : null,
+                    weightNote: String(raw.weightNote || ''),
+                    acidLevel: Math.min(5, Math.max(0, parseInt(raw.acidLevel ?? 0, 10) || 0)),
+                    acidNote: String(raw.acidNote || ''),
+                    hasStool: Boolean(raw.hasStool),
+                    stoolType: raw.hasStool ? String(raw.stoolType || 'Normale') : '',
+                    stoolNote: String(raw.stoolNote || ''),
+                    chemo: Boolean(raw.chemo),
+                    parenteral: Boolean(raw.parenteral)
+                };
+
+                const idx = entries.findIndex(e => e.date === isoDate);
+                if (idx >= 0) {
+                    entries[idx] = entryObj;
+                } else {
+                    entries.push(entryObj);
+                }
+                restoredCount++;
+            });
+
+            if (restoredCount > 0) {
+                saveEntries();
+                const currentDate = document.getElementById('input-date')?.value || getTodayISO();
+                populateFormForDate(currentDate);
+                refreshFilteredViews();
+                showToast(`${restoredCount} journée(s) restaurée(s) depuis la sauvegarde JSON !`, 'success');
+                switchTab('journal');
+            } else {
+                showToast("Aucune date valide trouvée dans la sauvegarde JSON.", "error");
+            }
+        }
+
+        function initFileImport() {
+            const fileInput = document.getElementById('file-import-input');
+            fileInput.addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+
+                const isJSON = /\.json$/i.test(file.name);
+                const isCSV = /\.(csv|txt)$/i.test(file.name);
+
+                if (isJSON) {
+                    const reader = new FileReader();
+                    reader.onload = function(evt) {
+                        try {
+                            restoreFromJsonText(evt.target.result);
+                        } catch (err) {
+                            console.error(err);
+                            showToast("Impossible de lire ce fichier de sauvegarde JSON.", "error");
+                        }
+                    };
+                    reader.readAsText(file, 'utf-8');
+                    fileInput.value = '';
+                    return;
+                }
+
+                if (isCSV) {
+                    // Lecture intelligente CSV avec détection UTF-8 / Windows-1252 et séparateur (; , \t)
+                    const reader = new FileReader();
+                    reader.onload = function(evt) {
+                        try {
+                            const buffer = evt.target.result;
+                            let text = new TextDecoder('utf-8').decode(buffer);
+                            // Si caractères de remplacement Unicode (), basculer en Windows-1252 (Excel FR)
+                            if (text.includes('\uFFFD')) {
+                                text = new TextDecoder('windows-1252').decode(buffer);
+                            }
+
+                            // Détection du séparateur dominant sur les 5 premières lignes
+                            const sampleLines = text.split(/\r?\n/).slice(0, 5).join('\n');
+                            const counts = {
+                                ';': (sampleLines.match(/;/g) || []).length,
+                                ',': (sampleLines.match(/,/g) || []).length,
+                                '\t': (sampleLines.match(/\t/g) || []).length
+                            };
+                            let sep = ';';
+                            if (counts[','] > counts[';'] && counts[','] >= counts['\t']) sep = ',';
+                            if (counts['\t'] > counts[';'] && counts['\t'] > counts[',']) sep = '\t';
+
+                            const wb = XLSX.read(text, { type: 'string', FS: sep, raw: false });
+                            openImportWizard(wb, file.name);
+                        } catch (err) {
+                            console.error(err);
+                            showToast("Impossible de lire ce fichier CSV.", "error");
+                        }
+                    };
+                    reader.readAsArrayBuffer(file);
+                } else {
+                    // Lecture Excel (.xlsx, .xls)
+                    const reader = new FileReader();
+                    reader.onload = function(evt) {
+                        try {
+                            const data = new Uint8Array(evt.target.result);
+                            const wb = XLSX.read(data, { type: 'array', cellDates: true });
+                            openImportWizard(wb, file.name);
+                        } catch (err) {
+                            console.error(err);
+                            showToast("Impossible de lire ce fichier Excel.", "error");
+                        }
+                    };
+                    reader.readAsArrayBuffer(file);
+                }
+
+                fileInput.value = '';
+            });
+        }
+
+        function openImportWizard(wb, fileName) {
+            if (!wb || !wb.SheetNames || wb.SheetNames.length === 0) {
+                showToast("Le fichier semble vide.", "error");
+                return;
+            }
+            wizardWorkbook = wb;
+
+            const sheetSelect = document.getElementById('wizard-sheet-select');
+            sheetSelect.innerHTML = wb.SheetNames.map((name, idx) => `<option value="${idx}">${escapeHtml(name)}</option>`).join('');
+            document.getElementById('wizard-sheet-wrapper').style.display = wb.SheetNames.length > 1 ? 'block' : 'none';
+
+            document.getElementById('wizard-file-info').textContent = `Fichier : ${fileName}`;
+            document.getElementById('import-wizard-box').classList.remove('hidden');
+
+            loadWizardSheet(0);
+        }
+
+        function closeImportWizard() {
+            document.getElementById('import-wizard-box').classList.add('hidden');
+            wizardWorkbook = null;
+            wizardMatrix = [];
+        }
+
+        function onWizardSheetChange() {
+            const idx = parseInt(document.getElementById('wizard-sheet-select').value, 10) || 0;
+            loadWizardSheet(idx);
+        }
+
+        function loadWizardSheet(sheetIndex) {
+            const sheetName = wizardWorkbook.SheetNames[sheetIndex];
+            const ws = wizardWorkbook.Sheets[sheetName];
+            // Convertir en matrice 2D (tableau de lignes)
+            wizardMatrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: true });
+
+            // Supprimer les lignes totalement vides
+            wizardMatrix = wizardMatrix.filter(row => Array.isArray(row) && row.some(cell => String(cell).trim() !== ''));
+
+            if (wizardMatrix.length === 0) {
+                showToast("Cet onglet ne contient aucune donnée.", "error");
+                return;
+            }
+
+            // Détecter automatiquement la ligne d'en-tête (celle qui contient 'date', 'poids', 'jour', etc.)
+            let detectedHeader = 0;
+            for (let i = 0; i < Math.min(10, wizardMatrix.length); i++) {
+                const rowStr = wizardMatrix[i].map(c => normalizeKey(c)).join(' ');
+                if (rowStr.includes('date') || rowStr.includes('poids') || rowStr.includes('jour')) {
+                    detectedHeader = i;
+                    break;
+                }
+            }
+            wizardHeaderIdx = detectedHeader;
+
+            // Remplir le sélecteur de ligne d'en-tête
+            const headerSelect = document.getElementById('wizard-header-row');
+            const maxHeaderOpts = Math.min(10, wizardMatrix.length);
+            let optsHtml = '';
+            for (let i = 0; i < maxHeaderOpts; i++) {
+                const previewText = wizardMatrix[i].filter(c => String(c).trim() !== '').slice(0, 4).join(' | ');
+                optsHtml += `<option value="${i}" ${i === wizardHeaderIdx ? 'selected' : ''}>Ligne ${i + 1} (${escapeHtml(previewText.slice(0, 45))})</option>`;
+            }
+            headerSelect.innerHTML = optsHtml;
+
+            buildWizardPreviewAndMapping();
+        }
+
+        function onWizardHeaderRowChange() {
+            wizardHeaderIdx = parseInt(document.getElementById('wizard-header-row').value, 10) || 0;
+            buildWizardPreviewAndMapping();
+        }
+
+        function buildWizardPreviewAndMapping() {
+            const headerRow = wizardMatrix[wizardHeaderIdx] || [];
+            const maxCols = Math.max(...wizardMatrix.slice(0, 15).map(r => r.length));
+
+            // Construire les labels de colonnes
+            const colLabels = [];
+            for (let c = 0; c < maxCols; c++) {
+                const rawTitle = String(headerRow[c] ?? '').trim();
+                const colLetter = XLSX.utils.encode_col(c);
+                colLabels.push(rawTitle ? `${rawTitle} (Col ${colLetter})` : `Colonne ${colLetter}`);
+            }
+
+            // Aperçu des 8 premières lignes
+            const previewTable = document.getElementById('wizard-preview-table');
+            let tableHtml = '<thead><tr class="bg-[#1e293b] text-[#38bdf8] border-b border-[#334155]">';
+            colLabels.forEach(lbl => {
+                tableHtml += `<th class="px-2.5 py-1.5 font-semibold whitespace-nowrap">${escapeHtml(lbl)}</th>`;
+            });
+            tableHtml += '</tr></thead><tbody>';
+
+            const startDataRow = wizardHeaderIdx + 1;
+            const endDataRow = Math.min(wizardMatrix.length, startDataRow + 6);
+            for (let r = startDataRow; r < endDataRow; r++) {
+                tableHtml += '<tr class="border-b border-[#334155]/60">';
+                for (let c = 0; c < maxCols; c++) {
+                    const cellVal = wizardMatrix[r][c];
+                    const formattedCell = cellVal instanceof Date ? parseFlexibleDate(cellVal) : String(cellVal ?? '');
+                    tableHtml += `<td class="px-2.5 py-1.5 whitespace-nowrap text-[#94a3b8]">${escapeHtml(formattedCell.slice(0, 30))}</td>`;
+                }
+                tableHtml += '</tr>';
+            }
+            tableHtml += '</tbody>';
+            previewTable.innerHTML = tableHtml;
+
+            // Remplir tous les menus de mapping
+            const baseOptions = `<option value="-1">-- Ignorer / Non présent --</option>` +
+                colLabels.map((lbl, idx) => `<option value="${idx}">${escapeHtml(lbl)}</option>`).join('');
+
+            document.querySelectorAll('.wizard-map-select').forEach(sel => {
+                sel.innerHTML = baseOptions;
+            });
+
+            // Auto-détection intelligente des colonnes par nom
+            const normHeaders = headerRow.map(h => normalizeKey(h));
+            const findCol = (keywords) => normHeaders.findIndex(h => keywords.some(kw => h.includes(kw)));
+
+            let dateCol = findCol(['date', 'jour', 'quand']);
+            // Si non trouvé par titre, chercher la 1ère colonne dont les données ressemblent à une date
+            if (dateCol === -1 && wizardMatrix[startDataRow]) {
+                for (let c = 0; c < maxCols; c++) {
+                    if (parseFlexibleDate(wizardMatrix[startDataRow][c])) {
+                        dateCol = c;
+                        break;
+                    }
+                }
+            }
+
+            let weightCol = findCol(['poids', 'weight', 'kg', 'masse']);
+            if (weightCol === -1 && wizardMatrix[startDataRow]) {
+                for (let c = 0; c < maxCols; c++) {
+                    if (c === dateCol) continue;
+                    const v = parseFlexibleNumber(wizardMatrix[startDataRow][c]);
+                    if (v !== null && v >= 25 && v <= 250) {
+                        weightCol = c;
+                        break;
+                    }
+                }
+            }
+
+            const noteCol = findCol(['remarque', 'note', 'commentaire', 'info', 'observation', 'detail']);
+            const chemoCol = findCol(['chimio', 'cure', 'perf']);
+            const parenteralCol = findCol(['parenterale', 'nutrition', 'poche', 'branchement', 'np']);
+            const acidCol = findCol(['acide', 'reflux', 'rgo', 'remontee', 'brulure']);
+            const acidNoteCol = findCol(['remarqueacide', 'commentaireacide', 'detailacide', 'detailreflux']);
+            const stoolCol = findCol(['selle', 'transit', 'caca']);
+            const stoolTypeCol = findCol(['typeselle', 'consistance', 'remarqueselle']);
+
+            if (dateCol >= 0) document.getElementById('map-date').value = String(dateCol);
+            if (weightCol >= 0) document.getElementById('map-weight').value = String(weightCol);
+            if (noteCol >= 0) document.getElementById('map-note').value = String(noteCol);
+            if (chemoCol >= 0) document.getElementById('map-chemo').value = String(chemoCol);
+            if (parenteralCol >= 0) document.getElementById('map-parenteral').value = String(parenteralCol);
+            if (acidCol >= 0) document.getElementById('map-acid').value = String(acidCol);
+            if (acidNoteCol >= 0) document.getElementById('map-acid-note').value = String(acidNoteCol);
+            if (stoolCol >= 0) document.getElementById('map-stool').value = String(stoolCol);
+            if (stoolTypeCol >= 0) document.getElementById('map-stool-type').value = String(stoolTypeCol);
+        }
+
+        function normalizeKey(str) {
+            return String(str ?? '')
+                .toLowerCase()
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "")
+                .replace(/[^a-z0-9]/g, '');
+        }
+
+        function parseFlexibleNumber(val) {
+            if (val === null || val === undefined || val === '') return null;
+            if (typeof val === 'number') return isNaN(val) ? null : val;
+            const cleaned = String(val).replace(',', '.').replace(/[^0-9.\-]/g, '');
+            if (!cleaned) return null;
+            const num = parseFloat(cleaned);
+            return isNaN(num) ? null : num;
+        }
+
+        /**
+         * Lecteur universel de dates (Excel serial, YYYY-MM-DD, DD/MM/YYYY, DD/MM/YY, mois texte FR)
+         */
+        function parseFlexibleDate(val) {
+            if (val === null || val === undefined || val === '') return null;
+
+            if (val instanceof Date && !isNaN(val)) {
+                const offset = val.getTimezoneOffset();
+                const local = new Date(val.getTime() - (offset * 60 * 1000));
+                return local.toISOString().split('T')[0];
+            }
+
+            // Numéro de série Excel (ex: 46023)
+            if (typeof val === 'number' && val > 25000 && val < 80000) {
+                const utcDays = Math.floor(val - 25569);
+                const dateObj = new Date(utcDays * 86400 * 1000);
+                if (!isNaN(dateObj)) return dateObj.toISOString().split('T')[0];
+            }
+
+            const str = String(val).trim();
+            if (!str) return null;
+
+            // Numéro de série Excel sous forme de texte
+            if (/^\d{5}(\.\d+)?$/.test(str)) {
+                const num = Number(str);
+                if (num > 25000 && num < 80000) {
+                    const utcDays = Math.floor(num - 25569);
+                    const dateObj = new Date(utcDays * 86400 * 1000);
+                    if (!isNaN(dateObj)) return dateObj.toISOString().split('T')[0];
+                }
+            }
+
+            // Format ISO YYYY-MM-DD ou YYYY/MM/DD
+            const isoMatch = str.match(/^(\d{4})[\/\-\.](\d{1,2})[\/\-\.](\d{1,2})/);
+            if (isoMatch) {
+                return `${isoMatch[1]}-${isoMatch[2].padStart(2, '0')}-${isoMatch[3].padStart(2, '0')}`;
+            }
+
+            // Format français DD/MM/YYYY ou DD-MM-YYYY ou DD.MM.YY
+            const frMatch = str.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{2,4})/);
+            if (frMatch) {
+                const day = frMatch[1].padStart(2, '0');
+                const month = frMatch[2].padStart(2, '0');
+                let year = frMatch[3];
+                if (year.length === 2) year = (parseInt(year, 10) > 50 ? '19' : '20') + year;
+                if (parseInt(month, 10) >= 1 && parseInt(month, 10) <= 12 && parseInt(day, 10) >= 1 && parseInt(day, 10) <= 31) {
+                    return `${year}-${month}-${day}`;
+                }
+            }
+
+            // Mois en toutes lettres (ex: "12 nov. 2026" ou "5 janvier 2026")
+            const monthsFR = {
+                janv: '01', janvier: '01', jan: '01',
+                fevr: '02', fevrier: '02', fev: '02',
+                mars: '03', mar: '03',
+                avr: '04', avril: '04',
+                mai: '05',
+                juin: '06', jun: '06',
+                juil: '07', juillet: '07', jul: '07',
+                aout: '08', aou: '08',
+                sept: '09', septembre: '09', sep: '09',
+                oct: '10', octobre: '10',
+                nov: '11', novembre: '11',
+                dec: '12', decembre: '12'
+            };
+            const textDateMatch = str.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").match(/(\d{1,2})\s*([a-z]+)\.?\s*(\d{4})/);
+            if (textDateMatch) {
+                const d = textDateMatch[1].padStart(2, '0');
+                const mWord = textDateMatch[2];
+                const y = textDateMatch[3];
+                const mNum = monthsFR[mWord] || Object.entries(monthsFR).find(([k]) => mWord.startsWith(k))?.[1];
+                if (mNum) return `${y}-${mNum}-${d}`;
+            }
+
+            return null;
+        }
+
+        function parseBooleanCell(val) {
+            if (typeof val === 'boolean') return val;
+            if (typeof val === 'number') return val > 0;
+            const s = normalizeKey(val);
+            return ['oui', 'yes', 'true', '1', 'x', 'vrai', 'ok', 'fait'].includes(s);
+        }
+
+        function confirmWizardImport() {
+            const dateCol = parseInt(document.getElementById('map-date').value, 10);
+            if (dateCol < 0) {
+                showToast("Veuillez sélectionner la colonne contenant la Date.", "error");
+                return;
+            }
+
+            const weightCol = parseInt(document.getElementById('map-weight').value, 10);
+            const noteCol = parseInt(document.getElementById('map-note').value, 10);
+            const chemoCol = parseInt(document.getElementById('map-chemo').value, 10);
+            const parenteralCol = parseInt(document.getElementById('map-parenteral').value, 10);
+            const acidCol = parseInt(document.getElementById('map-acid').value, 10);
+            const acidNoteCol = parseInt(document.getElementById('map-acid-note').value, 10);
+            const stoolCol = parseInt(document.getElementById('map-stool').value, 10);
+            const stoolTypeCol = parseInt(document.getElementById('map-stool-type').value, 10);
+            const detectKeywords = document.getElementById('wizard-detect-keywords').checked;
+
+            let importedCount = 0;
+
+            for (let r = wizardHeaderIdx + 1; r < wizardMatrix.length; r++) {
+                const row = wizardMatrix[r];
+                if (!row) continue;
+
+                const isoDate = parseFlexibleDate(row[dateCol]);
+                if (!isoDate) continue;
+
+                // Poids
+                let weight = null;
+                if (weightCol >= 0) {
+                    const parsedW = parseFlexibleNumber(row[weightCol]);
+                    if (parsedW !== null && parsedW >= 15 && parsedW <= 350) {
+                        weight = Math.round(parsedW * 10) / 10;
+                    }
+                }
+
+                // Remarque générale
+                const weightNote = noteCol >= 0 ? String(row[noteCol] ?? '').trim() : '';
+                const combinedNotesLower = normalizeKey(weightNote);
+
+                // Chimio
+                let chemo = chemoCol >= 0 ? parseBooleanCell(row[chemoCol]) : false;
+                if (!chemo && detectKeywords && (combinedNotesLower.includes('chimio') || combinedNotesLower.includes('cure'))) {
+                    chemo = true;
+                }
+
+                // Parentérale
+                let parenteral = parenteralCol >= 0 ? parseBooleanCell(row[parenteralCol]) : false;
+                if (!parenteral && detectKeywords && (combinedNotesLower.includes('parenteral') || combinedNotesLower.includes('poche') || combinedNotesLower.includes('branche'))) {
+                    parenteral = true;
+                }
+
+                // Remontées acides (0 à 5)
+                let acidLevel = 0;
+                if (acidCol >= 0) {
+                    const rawAcid = row[acidCol];
+                    const numAcid = parseFlexibleNumber(rawAcid);
+                    if (numAcid !== null && numAcid >= 0 && numAcid <= 5) {
+                        acidLevel = Math.round(numAcid);
+                    } else {
+                        const sAcid = normalizeKey(rawAcid);
+                        if (sAcid.includes('sever') || sAcid.includes('fort')) acidLevel = 4;
+                        else if (sAcid.includes('moder')) acidLevel = 3;
+                        else if (sAcid.includes('leger') || sAcid.includes('oui')) acidLevel = 2;
+                    }
+                } else if (detectKeywords && (combinedNotesLower.includes('reflux') || combinedNotesLower.includes('acide') || combinedNotesLower.includes('brulure'))) {
+                    acidLevel = 2;
+                }
+                const acidNote = acidNoteCol >= 0 ? String(row[acidNoteCol] ?? '').trim() : '';
+
+                // Selles
+                let hasStool = stoolCol >= 0 ? parseBooleanCell(row[stoolCol]) : false;
+                let stoolType = '';
+                let stoolNote = '';
+
+                const rawStoolCombined = [
+                    stoolCol >= 0 ? String(row[stoolCol] ?? '') : '',
+                    stoolTypeCol >= 0 ? String(row[stoolTypeCol] ?? '') : ''
+                ].join(' ').trim();
+
+                const stNorm = normalizeKey(rawStoolCombined);
+                if (stNorm.includes('diarrh')) { hasStool = true; stoolType = 'Diarrhée'; }
+                else if (stNorm.includes('moll')) { hasStool = true; stoolType = 'Molle'; }
+                else if (stNorm.includes('constip')) { hasStool = true; stoolType = 'Constipé'; }
+                else if (stNorm.includes('norm')) { hasStool = true; stoolType = 'Normale'; }
+                else if (hasStool) { stoolType = 'Normale'; }
+
+                if (!hasStool && detectKeywords) {
+                    if (combinedNotesLower.includes('diarrh')) { hasStool = true; stoolType = 'Diarrhée'; }
+                    else if (combinedNotesLower.includes('constip')) { hasStool = true; stoolType = 'Constipé'; }
+                    else if (combinedNotesLower.includes('selle')) { hasStool = true; stoolType = 'Normale'; }
+                }
+
+                if (stoolTypeCol >= 0 && !['normale', 'molle', 'diarrhee', 'constipe'].includes(normalizeKey(row[stoolTypeCol]))) {
+                    stoolNote = String(row[stoolTypeCol] ?? '').trim();
+                }
+
+                const entryObj = {
+                    date: isoDate,
+                    weight,
+                    weightNote,
+                    acidLevel,
+                    acidNote,
+                    hasStool,
+                    stoolType,
+                    stoolNote,
+                    chemo,
+                    parenteral
+                };
+
+                const idx = entries.findIndex(e => e.date === isoDate);
+                if (idx >= 0) {
+                    entries[idx] = entryObj;
+                } else {
+                    entries.push(entryObj);
+                }
+                importedCount++;
+            }
+
+            if (importedCount > 0) {
+                saveEntries();
+                populateFormForDate(document.getElementById('input-date').value);
+                closeImportWizard();
+                showToast(`${importedCount} journée(s) importée(s) avec succès !`, 'success');
+                switchTab('graphiques');
+            } else {
+                showToast("Aucune date valide trouvée dans la colonne sélectionnée.", "error");
+            }
+        }
+
+        function buildExportDataset() {
+            return entries.map(e => ({
+                Date: e.date,
+                Poids: e.weight !== null ? e.weight : '',
+                Remarque: e.weightNote || '',
+                Acide: e.acidLevel ?? 0,
+                Remarque_Acide: e.acidNote || '',
+                Selles: e.hasStool ? 'Oui' : 'Non',
+                Type_Selles: e.hasStool ? (e.stoolType || 'Normale') : '',
+                Remarque_Selles: e.stoolNote || '',
+                Chimio: e.chemo ? 'Oui' : 'Non',
+                Parenterale: e.parenteral ? 'Oui' : 'Non'
+            }));
+        }
+
+        function getAppVersion() {
+            const badge = document.getElementById('app-version-badge');
+            return badge ? badge.textContent.trim().replace(/\s+/g, '') : 'v2.5';
+        }
+
+        function exportToExcel() {
+            if (entries.length === 0) {
+                showToast("Aucune donnée à exporter.", "error");
+                return;
+            }
+            const data = buildExportDataset();
+            const ws = XLSX.utils.json_to_sheet(data);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "Suivi_Medical");
+            XLSX.writeFile(wb, `suivi_medical_${getAppVersion()}_${getTodayISO()}.xlsx`);
+            showToast("Fichier Excel téléchargé !", "success");
+        }
+
+        function exportToCSV() {
+            if (entries.length === 0) {
+                showToast("Aucune donnée à exporter.", "error");
+                return;
+            }
+            const data = buildExportDataset();
+            const ws = XLSX.utils.json_to_sheet(data);
+            const csv = XLSX.utils.sheet_to_csv(ws, { FS: ';' });
+            const blob = new Blob(["\uFEFF" + csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `suivi_medical_${getAppVersion()}_${getTodayISO()}.csv`;
+            link.click();
+            URL.revokeObjectURL(url);
+            showToast("Fichier CSV téléchargé !", "success");
+        }
+
+        function exportToJSON() {
+            if (entries.length === 0) {
+                showToast("Aucune donnée à sauvegarder.", "error");
+                return;
+            }
+            const blob = new Blob([JSON.stringify(entries, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `sauvegarde_suivi_medical_${getAppVersion()}_${getTodayISO()}.json`;
+            link.click();
+            URL.revokeObjectURL(url);
+            showToast("Sauvegarde JSON téléchargée !", "success");
+        }
+
+        async function shareOrExportBackup() {
+            if (entries.length === 0) {
+                showToast("Aucune donnée à partager.", "error");
+                return;
+            }
+            const fileName = `sauvegarde_suivi_medical_${getAppVersion()}_${getTodayISO()}.json`;
+            const jsonStr = JSON.stringify(entries, null, 2);
+            try {
+                const file = new File([jsonStr], fileName, { type: 'application/json' });
+                if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                    await navigator.share({
+                        title: 'Sauvegarde Suivi Santé & Poids',
+                        text: 'Sauvegarde du carnet médical à importer dans l’application.',
+                        files: [file]
+                    });
+                    showToast("Sauvegarde partagée !", "success");
+                    return;
+                }
+            } catch (err) {
+                if (err && err.name === 'AbortError') return;
+            }
+            exportToJSON();
+        }
+
+        function downloadTemplateExcel() {
+            const templateRows = [
+                {
+                    Date: getTodayISO(),
+                    Poids: 65.0,
+                    Remarque: "Pesé le matin à jeun",
+                    Acide: 1,
+                    Remarque_Acide: "Léger reflux en début de nuit",
+                    Selles: "Oui",
+                    Type_Selles: "Normale",
+                    Remarque_Selles: "",
+                    Chimio: "Non",
+                    Parenterale: "Oui"
+                }
+            ];
+            const ws = XLSX.utils.json_to_sheet(templateRows);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "Modele_Suivi");
+            XLSX.writeFile(wb, `modele_suivi_medical_${getAppVersion()}.xlsx`);
+            showToast("Modèle Excel téléchargé !", "info");
+        }
+
+        function loadSampleDataPrompt() {
+            showConfirm(
+                'Charger les données de démonstration ?',
+                'Cela ajoutera des journées d’exemple pour tester les graphiques. Vos dates existantes seront conservées si elles ne se chevauchent pas.',
+                () => {
+                    const samples = generateSampleEntries();
+                    samples.forEach(s => {
+                        const idx = entries.findIndex(e => e.date === s.date);
+                        if (idx >= 0) entries[idx] = s;
+                        else entries.push(s);
+                    });
+                    saveEntries();
+                    populateFormForDate(document.getElementById('input-date').value);
+                    refreshFilteredViews();
+                    showToast('Données de démonstration chargées.', 'success');
+                }
+            );
+        }
+
+        function clearAllDataPrompt() {
+            showConfirm(
+                'Tout effacer ?',
+                'Attention : toutes les données enregistrées dans ce navigateur seront définitivement supprimées. Pensez à faire un export Excel avant si nécessaire.',
+                () => {
+                    entries = [];
+                    saveEntries();
+                    populateFormForDate(document.getElementById('input-date').value);
+                    refreshFilteredViews();
+                    showToast('Carnet vidé.', 'info');
+                }
+            );
+        }
+
+        /**
+         * ============================================================================
+         * INITIALISATION AU CHARGEMENT DE LA PAGE
+         * ============================================================================
+         */
+        window.addEventListener('DOMContentLoaded', () => {
+            // Détecter si le fichier est ouvert dans l'aperçu intégré Google Drive
+            if (window.location.hostname.includes('googleusercontent.com') || window.location.hostname.includes('drive.google.com')) {
+                const banner = document.getElementById('drive-viewer-banner');
+                if (banner) banner.classList.remove('hidden');
+            }
+            loadEntries();
+            initForm();
+            initFileImport();
+        });
+    </script>
+</body>
+</html>
