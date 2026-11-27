@@ -140,7 +140,7 @@
                     <div class="flex items-center gap-2">
                         <h1 class="text-base sm:text-lg font-bold tracking-tight text-white leading-tight">Suivi Santé & Poids</h1>
                         <span id="app-version-badge" class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-700 text-sky-300 border border-slate-600">
-                            v2.5
+                            v2.6
                         </span>
                     </div>
                     <p class="text-xs text-slate-400 hidden sm:block">Carnet médical quotidien — Mobile & PC</p>
@@ -1050,7 +1050,6 @@
                     }
                     setSyncIndicator('ok', `Connecté (${cleanCode}) • Dernière synchro à l'instant`);
                 } else {
-                    // Initialiser le document cloud avec les données locales actuelles
                     window.pushEntriesToCloud();
                 }
             }, (err) => {
@@ -1149,9 +1148,11 @@
         let wizardMatrix = [];
         let wizardHeaderIdx = 0;
 
-        /**
-         * Utilitaires de dates et identification des Samedis / Dimanches
-         */
+        function getAppVersion() {
+            const badge = document.getElementById('app-version-badge');
+            return badge ? badge.textContent.trim().replace(/\s+/g, '') : 'v2.6';
+        }
+
         function getTodayISO() {
             const now = new Date();
             const offset = now.getTimezoneOffset();
@@ -1169,7 +1170,7 @@
         function getWeekendInfo(isoStr) {
             const d = parseLocalDate(isoStr);
             if (!d) return { isWeekend: false, shortDay: '', fullName: '', weekendLabel: '' };
-            const dayIdx = d.getDay(); // 0 = Dimanche, 6 = Samedi
+            const dayIdx = d.getDay();
             const fullNames = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
             const shortNames = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
             const isWeekend = (dayIdx === 0 || dayIdx === 6);
@@ -1195,9 +1196,6 @@
             return d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' });
         }
 
-        /**
-         * Libellé de l'axe des abscisses des graphiques incluant "Sam" ou "Dim" pour les week-ends
-         */
         function formatAxisDateLabel(isoStr) {
             const shortDate = formatShortDateFR(isoStr);
             const wk = getWeekendInfo(isoStr);
@@ -1207,9 +1205,6 @@
             return shortDate;
         }
 
-        /**
-         * Notifications Toast (remplace alert())
-         */
         function showToast(message, type = 'success') {
             const container = document.getElementById('toast-container');
             const toast = document.createElement('div');
@@ -1232,9 +1227,6 @@
             }, 3500);
         }
 
-        /**
-         * Boîte de confirmation personnalisée (remplace confirm())
-         */
         function showConfirm(title, message, onConfirm) {
             const modal = document.getElementById('confirm-modal');
             document.getElementById('confirm-title').textContent = title;
@@ -1260,9 +1252,6 @@
             modal.classList.add('flex');
         }
 
-        /**
-         * Chargement et sauvegarde dans localStorage
-         */
         function loadEntries() {
             try {
                 const raw = localStorage.getItem(STORAGE_KEY);
@@ -1293,7 +1282,6 @@
             }
         }
 
-        // Passerelles pour la synchronisation cloud temps réel
         window.getCurrentEntriesForSync = function() {
             return entries;
         };
@@ -1412,9 +1400,6 @@
             return list;
         }
 
-        /**
-         * Navigation entre onglets
-         */
         function switchTab(tabName) {
             currentTab = tabName;
             const sections = ['saisie', 'graphiques', 'journal', 'donnees', 'synchro'];
@@ -1450,9 +1435,6 @@
             }
         }
 
-        /**
-         * Initialisation et pré-remplissage du formulaire quotidien
-         */
         function initForm() {
             const dateInput = document.getElementById('input-date');
             const stoolHasCheckbox = document.getElementById('input-stool-has');
@@ -1470,7 +1452,6 @@
                 stoolHasCheckbox.addEventListener('change', updateStoolBoxVisibility);
             }
 
-            // Si l'utilisateur clique sur un type de selle, cocher automatiquement "Selles aujourd'hui"
             document.querySelectorAll('input[name="stool-type"]').forEach(radio => {
                 radio.addEventListener('change', () => {
                     if (stoolHasCheckbox && !stoolHasCheckbox.checked) {
@@ -1622,9 +1603,6 @@
             populateFormForDate(date);
         }
 
-        /**
-         * Ouverture instantanée de la fenêtre plein écran dédiée à l'historique complet des mouvements
-         */
         function openMovementsWindow() {
             const modal = document.getElementById('movements-fullscreen-modal');
             if (!modal) return;
@@ -1755,9 +1733,6 @@
             showToast('Export CSV téléchargé !', 'success');
         }
 
-        /**
-         * Filtrage par période (7j, 30j, 90j, tout, personnalisé)
-         */
         function setPeriodFilter(period) {
             currentPeriod = period;
             document.querySelectorAll('.period-btn').forEach(btn => {
@@ -1857,21 +1832,6 @@
             renderJournal(filtered);
         }
 
-        /**
-         * ============================================================================
-         * STATISTIQUES & GRAPHIQUES (CHART.JS + ZOOM STYLE MULHOUSE)
-         * ============================================================================
-         */
-        function resetChartsZoom() {
-            if (weightChartInstance && weightChartInstance.resetZoom) {
-                weightChartInstance.resetZoom();
-            }
-            if (digestiveChartInstance && digestiveChartInstance.resetZoom) {
-                digestiveChartInstance.resetZoom();
-            }
-            showToast('Zoom réinitialisé.', 'info');
-        }
-
         function updateStatsCards(filtered) {
             const weightsOnly = filtered.filter(e => e.weight !== null && !isNaN(e.weight));
             
@@ -1909,16 +1869,13 @@
             const weightData = filtered.map(e => e.weight);
             const weekendFlags = filtered.map(e => getWeekendInfo(e.date));
 
-            // Calcul des bornes min/max du poids pour dimensionner les bandes de soins
             const validWeights = weightData.filter(w => w !== null && !isNaN(w));
             const minW = validWeights.length ? Math.floor(Math.min(...validWeights) - 1.5) : 50;
             const maxW = validWeights.length ? Math.ceil(Math.max(...validWeights) + 1.5) : 80;
 
-            // Bandes verticales pour Chimiothérapie et Nutrition Parentérale
             const chemoBars = filtered.map(e => e.chemo ? maxW : null);
             const parenteralBars = filtered.map(e => e.parenteral ? maxW : null);
 
-            // --- GRAPHIQUE 1 : POIDS + CHIMIO + PARENTÉRALE ---
             const ctxWeight = document.getElementById('weightChart').getContext('2d');
             if (weightChartInstance) {
                 weightChartInstance.destroy();
@@ -1977,9 +1934,7 @@
                         intersect: false,
                     },
                     plugins: {
-                        legend: {
-                            display: false
-                        },
+                        legend: { display: false },
                         zoom: {
                             pan: { enabled: true, mode: 'x' },
                             zoom: {
@@ -2049,7 +2004,6 @@
                 }
             });
 
-            // --- GRAPHIQUE 2 : REMONTÉES ACIDES (0 à 5) & SELLES ---
             const acidData = filtered.map(e => e.acidLevel ?? 0);
             const acidColors = acidData.map(lvl => {
                 if (lvl === 1) return '#fde047';
@@ -2196,9 +2150,6 @@
             }
         }
 
-        /**
-         * Impression dédiée de la courbe des poids avec période affichée
-         */
         function printWeightCurve() {
             const periodLabel = document.getElementById('filter-summary-text')?.textContent || '';
             const caption = document.getElementById('print-period-caption');
@@ -2215,11 +2166,6 @@
             }, 120);
         }
 
-        /**
-         * ============================================================================
-         * JOURNAL / HISTORIQUE DÉTAILLÉ
-         * ============================================================================
-         */
         function renderJournal(filtered) {
             const container = document.getElementById('journal-list');
             const countLabel = document.getElementById('journal-filtered-count');
@@ -2361,11 +2307,6 @@
             );
         }
 
-        /**
-         * ============================================================================
-         * MOTEUR D'IMPORTATION INTELLIGENT EXCEL (.xlsx/.xls), CSV & SAUVEGARDE JSON
-         * ============================================================================
-         */
         function restoreFromJsonText(jsonText) {
             const parsed = JSON.parse(jsonText);
             const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.entries) ? parsed.entries : null);
@@ -2441,18 +2382,15 @@
                 }
 
                 if (isCSV) {
-                    // Lecture intelligente CSV avec détection UTF-8 / Windows-1252 et séparateur (; , \t)
                     const reader = new FileReader();
                     reader.onload = function(evt) {
                         try {
                             const buffer = evt.target.result;
                             let text = new TextDecoder('utf-8').decode(buffer);
-                            // Si caractères de remplacement Unicode (), basculer en Windows-1252 (Excel FR)
                             if (text.includes('\uFFFD')) {
                                 text = new TextDecoder('windows-1252').decode(buffer);
                             }
 
-                            // Détection du séparateur dominant sur les 5 premières lignes
                             const sampleLines = text.split(/\r?\n/).slice(0, 5).join('\n');
                             const counts = {
                                 ';': (sampleLines.match(/;/g) || []).length,
@@ -2472,7 +2410,6 @@
                     };
                     reader.readAsArrayBuffer(file);
                 } else {
-                    // Lecture Excel (.xlsx, .xls)
                     const reader = new FileReader();
                     reader.onload = function(evt) {
                         try {
@@ -2522,10 +2459,7 @@
         function loadWizardSheet(sheetIndex) {
             const sheetName = wizardWorkbook.SheetNames[sheetIndex];
             const ws = wizardWorkbook.Sheets[sheetName];
-            // Convertir en matrice 2D (tableau de lignes)
             wizardMatrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: true });
-
-            // Supprimer les lignes totalement vides
             wizardMatrix = wizardMatrix.filter(row => Array.isArray(row) && row.some(cell => String(cell).trim() !== ''));
 
             if (wizardMatrix.length === 0) {
@@ -2533,7 +2467,6 @@
                 return;
             }
 
-            // Détecter automatiquement la ligne d'en-tête (celle qui contient 'date', 'poids', 'jour', etc.)
             let detectedHeader = 0;
             for (let i = 0; i < Math.min(10, wizardMatrix.length); i++) {
                 const rowStr = wizardMatrix[i].map(c => normalizeKey(c)).join(' ');
@@ -2544,7 +2477,6 @@
             }
             wizardHeaderIdx = detectedHeader;
 
-            // Remplir le sélecteur de ligne d'en-tête
             const headerSelect = document.getElementById('wizard-header-row');
             const maxHeaderOpts = Math.min(10, wizardMatrix.length);
             let optsHtml = '';
@@ -2566,7 +2498,6 @@
             const headerRow = wizardMatrix[wizardHeaderIdx] || [];
             const maxCols = Math.max(...wizardMatrix.slice(0, 15).map(r => r.length));
 
-            // Construire les labels de colonnes
             const colLabels = [];
             for (let c = 0; c < maxCols; c++) {
                 const rawTitle = String(headerRow[c] ?? '').trim();
@@ -2574,7 +2505,6 @@
                 colLabels.push(rawTitle ? `${rawTitle} (Col ${colLetter})` : `Colonne ${colLetter}`);
             }
 
-            // Aperçu des 8 premières lignes
             const previewTable = document.getElementById('wizard-preview-table');
             let tableHtml = '<thead><tr class="bg-[#1e293b] text-[#38bdf8] border-b border-[#334155]">';
             colLabels.forEach(lbl => {
@@ -2596,7 +2526,6 @@
             tableHtml += '</tbody>';
             previewTable.innerHTML = tableHtml;
 
-            // Remplir tous les menus de mapping
             const baseOptions = `<option value="-1">-- Ignorer / Non présent --</option>` +
                 colLabels.map((lbl, idx) => `<option value="${idx}">${escapeHtml(lbl)}</option>`).join('');
 
@@ -2604,12 +2533,10 @@
                 sel.innerHTML = baseOptions;
             });
 
-            // Auto-détection intelligente des colonnes par nom
             const normHeaders = headerRow.map(h => normalizeKey(h));
             const findCol = (keywords) => normHeaders.findIndex(h => keywords.some(kw => h.includes(kw)));
 
             let dateCol = findCol(['date', 'jour', 'quand']);
-            // Si non trouvé par titre, chercher la 1ère colonne dont les données ressemblent à une date
             if (dateCol === -1 && wizardMatrix[startDataRow]) {
                 for (let c = 0; c < maxCols; c++) {
                     if (parseFlexibleDate(wizardMatrix[startDataRow][c])) {
@@ -2667,9 +2594,6 @@
             return isNaN(num) ? null : num;
         }
 
-        /**
-         * Lecteur universel de dates (Excel serial, YYYY-MM-DD, DD/MM/YYYY, DD/MM/YY, mois texte FR)
-         */
         function parseFlexibleDate(val) {
             if (val === null || val === undefined || val === '') return null;
 
@@ -2679,7 +2603,6 @@
                 return local.toISOString().split('T')[0];
             }
 
-            // Numéro de série Excel (ex: 46023)
             if (typeof val === 'number' && val > 25000 && val < 80000) {
                 const utcDays = Math.floor(val - 25569);
                 const dateObj = new Date(utcDays * 86400 * 1000);
@@ -2689,7 +2612,6 @@
             const str = String(val).trim();
             if (!str) return null;
 
-            // Numéro de série Excel sous forme de texte
             if (/^\d{5}(\.\d+)?$/.test(str)) {
                 const num = Number(str);
                 if (num > 25000 && num < 80000) {
@@ -2699,13 +2621,11 @@
                 }
             }
 
-            // Format ISO YYYY-MM-DD ou YYYY/MM/DD
             const isoMatch = str.match(/^(\d{4})[\/\-\.](\d{1,2})[\/\-\.](\d{1,2})/);
             if (isoMatch) {
                 return `${isoMatch[1]}-${isoMatch[2].padStart(2, '0')}-${isoMatch[3].padStart(2, '0')}`;
             }
 
-            // Format français DD/MM/YYYY ou DD-MM-YYYY ou DD.MM.YY
             const frMatch = str.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{2,4})/);
             if (frMatch) {
                 const day = frMatch[1].padStart(2, '0');
@@ -2717,7 +2637,6 @@
                 }
             }
 
-            // Mois en toutes lettres (ex: "12 nov. 2026" ou "5 janvier 2026")
             const monthsFR = {
                 janv: '01', janvier: '01', jan: '01',
                 fevr: '02', fevrier: '02', fev: '02',
@@ -2777,7 +2696,6 @@
                 const isoDate = parseFlexibleDate(row[dateCol]);
                 if (!isoDate) continue;
 
-                // Poids
                 let weight = null;
                 if (weightCol >= 0) {
                     const parsedW = parseFlexibleNumber(row[weightCol]);
@@ -2786,23 +2704,19 @@
                     }
                 }
 
-                // Remarque générale
                 const weightNote = noteCol >= 0 ? String(row[noteCol] ?? '').trim() : '';
                 const combinedNotesLower = normalizeKey(weightNote);
 
-                // Chimio
                 let chemo = chemoCol >= 0 ? parseBooleanCell(row[chemoCol]) : false;
                 if (!chemo && detectKeywords && (combinedNotesLower.includes('chimio') || combinedNotesLower.includes('cure'))) {
                     chemo = true;
                 }
 
-                // Parentérale
                 let parenteral = parenteralCol >= 0 ? parseBooleanCell(row[parenteralCol]) : false;
                 if (!parenteral && detectKeywords && (combinedNotesLower.includes('parenteral') || combinedNotesLower.includes('poche') || combinedNotesLower.includes('branche'))) {
                     parenteral = true;
                 }
 
-                // Remontées acides (0 à 5)
                 let acidLevel = 0;
                 if (acidCol >= 0) {
                     const rawAcid = row[acidCol];
@@ -2820,7 +2734,6 @@
                 }
                 const acidNote = acidNoteCol >= 0 ? String(row[acidNoteCol] ?? '').trim() : '';
 
-                // Selles
                 let hasStool = stoolCol >= 0 ? parseBooleanCell(row[stoolCol]) : false;
                 let stoolType = '';
                 let stoolNote = '';
@@ -2893,11 +2806,6 @@
                 Chimio: e.chemo ? 'Oui' : 'Non',
                 Parenterale: e.parenteral ? 'Oui' : 'Non'
             }));
-        }
-
-        function getAppVersion() {
-            const badge = document.getElementById('app-version-badge');
-            return badge ? badge.textContent.trim().replace(/\s+/g, '') : 'v2.5';
         }
 
         function exportToExcel() {
@@ -3025,13 +2933,7 @@
             );
         }
 
-        /**
-         * ============================================================================
-         * INITIALISATION AU CHARGEMENT DE LA PAGE
-         * ============================================================================
-         */
         window.addEventListener('DOMContentLoaded', () => {
-            // Détecter si le fichier est ouvert dans l'aperçu intégré Google Drive
             if (window.location.hostname.includes('googleusercontent.com') || window.location.hostname.includes('drive.google.com')) {
                 const banner = document.getElementById('drive-viewer-banner');
                 if (banner) banner.classList.remove('hidden');
